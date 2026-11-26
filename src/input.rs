@@ -28,6 +28,9 @@ const BARCODE1_PRODUCT: u16 = 0x0197;
 const BARCODE2_VENDOR: u16 = 0x04d9;
 const BARCODE2_PRODUCT: u16 = 0x1400;
 
+const BARCODE3_VENDOR: u16 = 0xaf99;
+const BARCODE3_PRODUCT: u16 = 0x8002;
+
 #[derive(Debug)]
 pub enum InputEvent {
     Rfid(String),
@@ -327,31 +330,42 @@ fn software_input(sender: Sender<InputEvent>) {
 // Call only once
 pub fn init() -> Receiver<InputEvent> {
     let (sender, receiver) = sync::mpsc::channel::<InputEvent>();
-
-    // Terminal input
-    let sender2 = sender.clone();
-    thread::spawn(move || loop {
-        let ev = crossterm::event::read().unwrap();
-        sender2.send(InputEvent::Terminal(ev)).unwrap();
-    });
-
-    // RFID input
-    let sender2 = sender.clone();
-    thread::spawn(move || {
-        register_device_input(RFID_VENDOR, RFID_PRODUCT, sender2);
-    });
-
-    // BARCODE scanner input 1
-    let sender2 = sender.clone();
-    thread::spawn(move || {
-        register_device_input(BARCODE1_VENDOR, BARCODE1_PRODUCT, sender2);
-    });
-
-    // BARCODE scanner input 2
-    let sender2 = sender.clone();
-    thread::spawn(move || {
-        register_device_input(BARCODE2_VENDOR, BARCODE2_PRODUCT, sender2);
-    });
+    {
+        // Terminal input
+        let sender_terminal = sender.clone();
+        thread::spawn(move || loop {
+            let ev = crossterm::event::read().unwrap();
+            sender_terminal.send(InputEvent::Terminal(ev)).unwrap();
+        });
+    }
+    {
+        // RFID input
+        let sender_rfid = sender.clone();
+        thread::spawn(move || {
+            register_device_input(RFID_VENDOR, RFID_PRODUCT, sender_rfid);
+        });
+    }
+    {
+        // BARCODE scanner input 1
+        let sender_barcode1 = sender.clone();
+        thread::spawn(move || {
+            register_device_input(BARCODE1_VENDOR, BARCODE1_PRODUCT, sender_barcode1);
+        });
+    }
+    {
+        // BARCODE scanner input 2
+        let sender_barcode2 = sender.clone();
+        thread::spawn(move || {
+            register_device_input(BARCODE2_VENDOR, BARCODE2_PRODUCT, sender_barcode2);
+        });
+    }
+    {
+        // BARCODE scanner input 3
+        let sender_barcode3 = sender.clone();
+        thread::spawn(move || {
+            register_device_input(BARCODE3_VENDOR, BARCODE3_PRODUCT, sender_barcode3);
+        });
+    }
 
     if *DEVELOPMENT_MODE {
         software_input(sender);
