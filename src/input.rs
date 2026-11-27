@@ -156,7 +156,9 @@ fn capture_device_input<K>(
             for e in ev.filter(|e| e.value() == 1) {
                 if let EventSummary::Key(_, k, _) = e.destructure() {
                     if k == evdev::KeyCode::KEY_ENTER {
-                        sender.send(input_event_variant(input.clone())).unwrap();
+                        if sender.send(input_event_variant(input.clone())).is_err() {
+                            return;
+                        }
                         input.clear();
                     } else if let Some(ch) = key_to_char(k) {
                         input.push(ch);
@@ -340,7 +342,9 @@ fn software_input(sender: Sender<InputEvent>) {
                         for line in reader.lines() {
                             if let Ok(line) = line {
                                 if let Ok(event) = deserialize_software_input_event(&line) {
-                                    sender.send(event).unwrap();
+                                    if sender.send(event).is_err() {
+                                        return;
+                                    }
                                 }
                             }
                         }
@@ -361,7 +365,9 @@ pub fn init() -> Receiver<InputEvent> {
         // Terminal input
         let sender_terminal = sender.clone();
         thread::spawn(move || loop {
-            let ev = crossterm::event::read().unwrap();
+            let Ok(ev) = crossterm::event::read() else {
+                return;
+            };
             sender_terminal.send(InputEvent::Terminal(ev)).unwrap();
         });
     }
