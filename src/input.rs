@@ -184,43 +184,70 @@ fn register_device_input(vendor: u16, product: u16, sender: Sender<InputEvent>) 
 }
 
 impl<T: rusb::UsbContext> rusb::Hotplug<T> for HotPlugHandler {
-    fn device_arrived(&mut self, _device: rusb::Device<T>) {
+    fn device_arrived(&mut self, device: rusb::Device<T>) {
+        let Ok(desc) = device.device_descriptor() else {
+            return;
+        };
+        let vendor = desc.vendor_id();
+        let product = desc.product_id();
+
         // RFID reader
-        let sender = self.chan.clone();
-        thread::spawn(move || {
-            capture_device_input(
-                RFID_VENDOR,
-                RFID_PRODUCT,
-                rfid_key_to_char,
-                InputEvent::Rfid,
-                sender,
-            );
-        });
+        if vendor == RFID_VENDOR && product == RFID_PRODUCT {
+            let sender = self.chan.clone();
+            thread::spawn(move || {
+                capture_device_input(
+                    RFID_VENDOR,
+                    RFID_PRODUCT,
+                    rfid_key_to_char,
+                    InputEvent::Rfid,
+                    sender,
+                );
+            });
+        }
 
         // Barcode scanner 1
-        let sender = self.chan.clone();
-        thread::spawn(move || {
-            capture_device_input(
-                BARCODE1_VENDOR,
-                BARCODE1_PRODUCT,
-                barcode_key_to_char,
-                InputEvent::Barcode,
-                sender,
-            );
-        });
+        if vendor == BARCODE1_VENDOR && product == BARCODE1_PRODUCT {
+            let sender = self.chan.clone();
+            thread::spawn(move || {
+                capture_device_input(
+                    BARCODE1_VENDOR,
+                    BARCODE1_PRODUCT,
+                    barcode_key_to_char,
+                    InputEvent::Barcode,
+                    sender,
+                );
+            });
+        }
 
         // Barcode scanner 2
-        let sender = self.chan.clone();
-        thread::spawn(move || {
-            capture_device_input(
-                BARCODE2_VENDOR,
-                BARCODE2_PRODUCT,
-                barcode_key_to_char,
-                InputEvent::Barcode,
-                sender,
-            );
-        });
+        if vendor == BARCODE2_VENDOR && product == BARCODE2_PRODUCT {
+            let sender = self.chan.clone();
+            thread::spawn(move || {
+                capture_device_input(
+                    BARCODE2_VENDOR,
+                    BARCODE2_PRODUCT,
+                    barcode_key_to_char,
+                    InputEvent::Barcode,
+                    sender,
+                );
+            });
+        }
+
+        // Barcode scanner 3
+        if vendor == BARCODE3_VENDOR && product == BARCODE3_PRODUCT {
+            let sender = self.chan.clone();
+            thread::spawn(move || {
+                capture_device_input(
+                    BARCODE3_VENDOR,
+                    BARCODE3_PRODUCT,
+                    barcode_key_to_char,
+                    InputEvent::Barcode,
+                    sender,
+                );
+            });
+        }
     }
+
     fn device_left(&mut self, _device: rusb::Device<T>) {}
 }
 
@@ -338,33 +365,41 @@ pub fn init() -> Receiver<InputEvent> {
             sender_terminal.send(InputEvent::Terminal(ev)).unwrap();
         });
     }
-    {
-        // RFID input
-        let sender_rfid = sender.clone();
-        thread::spawn(move || {
-            register_device_input(RFID_VENDOR, RFID_PRODUCT, sender_rfid);
-        });
-    }
-    {
-        // BARCODE scanner input 1
-        let sender_barcode1 = sender.clone();
-        thread::spawn(move || {
-            register_device_input(BARCODE1_VENDOR, BARCODE1_PRODUCT, sender_barcode1);
-        });
-    }
-    {
-        // BARCODE scanner input 2
-        let sender_barcode2 = sender.clone();
-        thread::spawn(move || {
-            register_device_input(BARCODE2_VENDOR, BARCODE2_PRODUCT, sender_barcode2);
-        });
-    }
-    {
-        // BARCODE scanner input 3
-        let sender_barcode3 = sender.clone();
-        thread::spawn(move || {
-            register_device_input(BARCODE3_VENDOR, BARCODE3_PRODUCT, sender_barcode3);
-        });
+
+    for (_path, device) in evdev::enumerate() {
+        let id = device.input_id();
+
+        if RFID_VENDOR == id.vendor() && RFID_PRODUCT == id.product() {
+            // RFID input
+            let sender_rfid = sender.clone();
+            thread::spawn(move || {
+                register_device_input(RFID_VENDOR, RFID_PRODUCT, sender_rfid);
+            });
+        }
+
+        if BARCODE1_VENDOR == id.vendor() && BARCODE1_PRODUCT == id.product() {
+            // BARCODE scanner input 1
+            let sender_barcode1 = sender.clone();
+            thread::spawn(move || {
+                register_device_input(BARCODE1_VENDOR, BARCODE1_PRODUCT, sender_barcode1);
+            });
+        }
+
+        if BARCODE2_VENDOR == id.vendor() && BARCODE2_PRODUCT == id.product() {
+            // BARCODE scanner input 2
+            let sender_barcode2 = sender.clone();
+            thread::spawn(move || {
+                register_device_input(BARCODE2_VENDOR, BARCODE2_PRODUCT, sender_barcode2);
+            });
+        }
+
+        if BARCODE3_VENDOR == id.vendor() && BARCODE3_PRODUCT == id.product() {
+            // BARCODE scanner input 3
+            let sender_barcode3 = sender.clone();
+            thread::spawn(move || {
+                register_device_input(BARCODE3_VENDOR, BARCODE3_PRODUCT, sender_barcode3);
+            });
+        }
     }
 
     if *DEVELOPMENT_MODE {
