@@ -121,6 +121,21 @@ fn get_device(vendor_id: u16, product_id: u16) -> Option<evdev::Device> {
     None
 }
 
+fn detach_driver(vendor: u16, product: u16) {
+    let Some(handle) = rusb::open_device_with_vid_pid(vendor, product) else {
+        return;
+    };
+    let Ok(config) = handle.device().active_config_descriptor() else {
+        return;
+    };
+    for iface in config.interfaces() {
+        let n = iface.number();
+        if handle.kernel_driver_active(n).unwrap_or(false) {
+            let _ = handle.detach_kernel_driver(n);
+        }
+    }
+}
+
 fn capture_device_input<K>(
     vendor: u16,
     product: u16,
@@ -141,6 +156,7 @@ fn capture_device_input<K>(
                 Ok(_) => break,
                 Err(_) => {
                     if start.elapsed() > Duration::from_secs(1) {
+                        detach_driver(vendor, product);
                         return;
                     }
                     thread::sleep(Duration::from_millis(50));
