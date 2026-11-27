@@ -334,26 +334,22 @@ fn software_input(sender: Sender<InputEvent>) {
         let listener = UnixListener::bind(socket_path).expect("Failed to bind");
 
         for stream in listener.incoming() {
-            match stream {
-                Ok(stream) => {
-                    let sender = sender.clone();
-                    thread::spawn(move || {
-                        let reader = BufReader::new(stream);
-                        for line in reader.lines() {
-                            if let Ok(line) = line {
-                                if let Ok(event) = deserialize_software_input_event(&line) {
-                                    if sender.send(event).is_err() {
-                                        return;
-                                    }
-                                }
-                            }
-                        }
-                    });
+            let Ok(stream) = stream else {
+                break;
+            };
+
+            let sender = sender.clone();
+            thread::spawn(move || {
+                let lines = BufReader::new(stream).lines().map_while(Result::ok);
+                for line in lines {
+                    let Ok(event) = deserialize_software_input_event(&line) else {
+                        continue;
+                    };
+                    if sender.send(event).is_err() {
+                        return;
+                    }
                 }
-                Err(_) => {
-                    break;
-                }
-            }
+            });
         }
     });
 }
