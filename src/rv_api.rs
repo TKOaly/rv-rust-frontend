@@ -10,22 +10,20 @@ static RV_TERMINAL_SECRET: LazyLock<String> =
     LazyLock::new(|| std::env::var("RV_TERMINAL_SECRET").unwrap_or("unsecure".to_string()));
 
 #[derive(Deserialize)]
+#[serde(rename = "camelCase")]
 pub struct AuthenticationResponse {
-    #[serde(rename = "accessToken")]
     access_token: String,
-    #[serde(rename = "passwordReset")]
     pub password_reset: bool,
 }
 
 #[derive(Deserialize)]
+#[serde(rename = "camelCase")]
 
 pub struct PurchaseHistoryEvent {
-    #[serde(rename = "purchaseId")]
     pub purchase_id: i64,
     pub time: String,
     pub product: ProductInfo,
     pub price: i32,
-    #[serde(rename = "balanceAfter")]
     pub balance_after: i32,
     pub returned: bool,
 }
@@ -54,12 +52,10 @@ pub fn add_box(
     credentials: &AuthenticationResponse,
 ) -> Result<ApiResult, reqwest::Error> {
     #[derive(Serialize)]
+    #[serde(rename = "camelCase")]
     struct Body {
-        #[serde(rename = "boxBarcode")]
         box_barcode: String,
-        #[serde(rename = "productBarcode")]
         product_barcode: String,
-        #[serde(rename = "itemsPerBox")]
         items_per_box: i32,
     }
     let body: Body = Body {
@@ -96,14 +92,12 @@ pub fn add_product(
     credentials: &AuthenticationResponse,
 ) -> Result<ApiResult, reqwest::Error> {
     #[derive(Serialize)]
+    #[serde(rename = "camelCase")]
     struct Body {
         barcode: String,
         name: String,
-        #[serde(rename = "categoryId")]
         category_id: i32,
-        #[serde(rename = "buyPrice")]
         buy_price: i32,
-        #[serde(rename = "sellPrice")]
         sell_price: i32,
         stock: i32,
     }
@@ -173,18 +167,14 @@ pub fn login_rfid(rfid: &str) -> Option<AuthenticationResponse> {
 }
 
 #[derive(Deserialize, Debug)]
+#[serde(rename = "camelCase")]
 pub struct UserInfo {
-    #[serde(rename = "userId")]
     pub user_id: i32,
     pub username: String,
-    #[serde(rename = "fullName")]
     pub full_name: String,
-    #[serde(rename = "email")]
     pub email: String,
-    #[serde(rename = "moneyBalance")]
     pub money_balance: i32,
     pub role: String,
-    #[serde(rename = "privacyLevel")]
     pub privacy_level: u8,
 }
 
@@ -240,8 +230,8 @@ pub fn change_privacy_level(
 ) -> Result<ApiResult, reqwest::Error> {
     let client = reqwest::blocking::Client::new();
     #[derive(Serialize)]
+    #[serde(rename = "camelCase")]
     struct Body {
-        #[serde(rename = "privacyLevel")]
         privacy_level: i32,
     }
     let hm: Body = Body { privacy_level };
@@ -361,12 +351,10 @@ pub fn buy_in_box(
     credentials: &AuthenticationResponse,
 ) -> Result<ApiResult, reqwest::Error> {
     #[derive(Serialize)]
+    #[serde(rename = "camelCase")]
     struct Body {
-        #[serde(rename = "boxCount")]
         box_count: i32,
-        #[serde(rename = "productBuyPrice")]
         product_buy_price: i32,
-        #[serde(rename = "productSellPrice")]
         product_sell_price: i32,
     }
     let hm: Body = Body {
@@ -743,6 +731,7 @@ pub fn deposit(
 }
 
 #[derive(Deserialize)]
+#[serde(rename = "camelCase")]
 pub struct ProductCategory {
     #[serde(rename = "categoryId")]
     pub category_id: i32,
@@ -750,22 +739,20 @@ pub struct ProductCategory {
 }
 
 #[derive(Deserialize)]
+#[serde(rename = "camelCase")]
 pub struct ProductInfoAdmin {
     pub barcode: String,
     pub name: String,
-    #[serde(rename = "sellPrice")]
     pub sell_price: i32,
-    #[serde(rename = "buyPrice")]
     pub buy_price: i32,
     pub category: ProductCategory,
     pub stock: i32,
 }
 
 #[derive(Deserialize)]
+#[serde(rename = "camelCase")]
 pub struct BoxInfoAdmin {
-    #[serde(rename = "boxBarcode")]
     pub box_barcode: String,
-    #[serde(rename = "itemsPerBox")]
     pub items_per_box: i32,
     pub product: ProductInfoAdmin,
 }
@@ -838,10 +825,9 @@ pub fn buy_in_product(
     credentials: &AuthenticationResponse,
 ) -> ApiResult {
     #[derive(Serialize)]
+    #[serde(rename = "camelCase")]
     struct Body {
-        #[serde(rename = "buyPrice")]
         buy_price: i32,
-        #[serde(rename = "sellPrice")]
         sell_price: i32,
         count: i32,
     }
@@ -873,10 +859,9 @@ pub fn update_box(
     credentials: &AuthenticationResponse,
 ) -> ApiResult {
     #[derive(Serialize)]
+    #[serde(rename = "camelCase")]
     struct Body {
-        #[serde(rename = "itemsPerBox")]
         items_per_box: i32,
-        #[serde(rename = "productBarcode")]
         product_barcode: String,
     }
     let hm: Body = Body {
@@ -909,13 +894,11 @@ pub fn update_product(
     credentials: &AuthenticationResponse,
 ) -> Result<(), reqwest::Error> {
     #[derive(Serialize)]
+    #[serde(rename = "camelCase")]
     struct Body {
         name: String,
-        #[serde(rename = "categoryId")]
         category_id: i32,
-        #[serde(rename = "buyPrice")]
         buy_price: i32,
-        #[serde(rename = "sellPrice")]
         sell_price: i32,
         stock: i32,
     }
