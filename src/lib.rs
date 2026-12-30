@@ -2,6 +2,7 @@ pub mod input;
 mod loops;
 mod rv_api;
 mod utils;
+mod menu;
 
 use crossterm::{
     cursor, execute,
