@@ -1,4 +1,4 @@
-use crate::{input::InputEvent, menu::Flow, TerminalIO, INPUT_TIMEOUT_SHORT, NO_FONT_CHANGE};
+use crate::{input::InputEvent, TerminalIO, INPUT_TIMEOUT_SHORT, NO_FONT_CHANGE};
 
 use super::input;
 use crossterm::{

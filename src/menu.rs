@@ -33,28 +33,33 @@ struct MenuItem<C> {
 pub struct Menu<'a, C> {
     terminal_io: &'a mut TerminalIO,
     context: &'a C,
-    exit_label: String,
     title: String,
+    exit_label: String,
     items: Vec<MenuItem<C>>,
     input_line: fn(&C) -> String,
     barcode_action: Option<BarcodeAction<C>>,
     timeout: Duration,
     timeout_message: Option<String>,
+    header: fn(&mut TerminalIO, &C),
+    show_logo: bool,
 }
 
 impl<'a, C> Menu<'a, C> {
     pub fn new(terminal_io: &'a mut TerminalIO, context: &'a C, title: impl Into<String>) -> Self {
         let title = title.into();
+
         Self {
             terminal_io,
             context,
-            exit_label: format!("exit {}", &title),
-            title,
+            title: title.clone(),
+            exit_label: format!("exit {title}"),
             items: Vec::new(),
             input_line: |_| "> ".to_string(),
             barcode_action: None,
             timeout: INPUT_TIMEOUT_SHORT,
             timeout_message: None,
+            header: |_, _| {},
+            show_logo: true,
         }
     }
 
@@ -139,10 +144,14 @@ impl<'a, C> Menu<'a, C> {
         description: impl Into<String>,
         action: impl Fn(&mut TerminalIO, &C) -> TimeoutResult<T> + 'static,
     ) -> Self {
-        self.add_menu_action(key, description, move |io, c| match action(io, c) {
-            TimeoutResult::TIMEOUT => Flow::Timeout,
-            TimeoutResult::RESULT(_) => Flow::Clear,
-        })
+        self.push(
+            key,
+            description,
+            Some(Box::new(move |io, c| match action(io, c) {
+                TimeoutResult::TIMEOUT => Flow::Timeout,
+                TimeoutResult::RESULT(_) => Flow::Clear,
+            })),
+        )
     }
 
     pub fn input_line(mut self, input_line: fn(&C) -> String) -> Self {
@@ -150,13 +159,8 @@ impl<'a, C> Menu<'a, C> {
         self
     }
 
-    pub fn timeout(mut self, timeout: Duration) -> Self {
-        self.timeout = timeout;
-        self
-    }
-
-    pub fn timeout_message(mut self, message: impl Into<String>) -> Self {
-        self.timeout_message = Some(message.into());
+    pub fn show_logo(mut self, show: bool) -> Self {
+        self.show_logo = show;
         self
     }
 
@@ -165,6 +169,20 @@ impl<'a, C> Menu<'a, C> {
         self
     }
 
+    pub fn timeout(mut self, timeout: Duration) -> Self {
+        self.timeout = timeout;
+        self
+    }
+    
+    pub fn timeout_message(mut self, message: impl Into<String>) -> Self {
+        self.timeout_message = Some(message.into());
+        self
+    }
+
+    pub fn header(mut self, header: fn(&mut TerminalIO, &C)) -> Self {
+        self.header = header;
+        self
+    }
     fn push(
         mut self,
         key: impl Into<String>,

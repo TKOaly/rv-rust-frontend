@@ -1,17 +1,13 @@
 use super::management;
 use super::setting;
 
-use crate::input;
 use crate::menu::Flow;
 use crate::menu::Menu;
 use crate::rv_api;
-use crate::rv_api::get_product_info;
-use crate::rv_api::get_user_info;
-use crate::rv_api::purchase_item;
-use crate::rv_api::return_product;
 use crate::rv_api::ApiResultPurchaseItem;
 use crate::rv_api::ApiResultPurchaseItemFailType;
 use crate::rv_api::UserInfoTrait;
+use crate::rv_api::ApiResult;
 use crate::utils;
 use crate::utils::load_ascii;
 use crate::utils::print_error_line;
@@ -27,18 +23,9 @@ use crate::INPUT_TIMEOUT_SHORT;
 
 use chrono::{DateTime, Local};
 use crossterm::{
-    cursor,
-    event::{Event, KeyCode},
-    execute, queue,
-    style::{Color, Print, PrintStyledContent, Stylize},
-    terminal::{self, disable_raw_mode},
-    ExecutableCommand,
+    execute, style::{Color, Print, PrintStyledContent, Stylize},
 };
-use input::InputEvent;
 use regex::Regex;
-use rv_api::ApiResult;
-use std::process::exit;
-use std::sync::mpsc::RecvTimeoutError;
 use std::sync::LazyLock;
 use std::thread::sleep;
 use std::time::Duration;
@@ -67,9 +54,9 @@ fn return_purchase(
         TimeoutResult::TIMEOUT => return TimeoutResult::TIMEOUT,
     };
 
-    match return_product(credentials, &barcode).unwrap() {
+    match rv_api::return_product(credentials, &barcode).unwrap() {
         ApiResult::Success => {
-            let product = get_product_info(credentials, &barcode).unwrap();
+            let product = rv_api::get_product_info(credentials, &barcode).unwrap();
             printline(
                 terminal_io,
                 &format!("\nReturned product: {} successfully", product.name),
@@ -143,7 +130,7 @@ fn purchase_items(
         }
         ApiResultPurchaseItem::Fail(x) => {
             purchase_fail_bell();
-            let user_info = get_user_info(credentials).unwrap();
+            let user_info = rv_api::get_user_info(credentials).unwrap();
             utils::set_small_font();
             execute!(
                 terminal_io.writer,
@@ -192,7 +179,7 @@ pub fn search_products(
         TimeoutResult::TIMEOUT => return TimeoutResult::TIMEOUT,
     };
     let product_results = rv_api::search_products(credentials, &query).unwrap();
-    let user_info = get_user_info(credentials).unwrap();
+    let user_info = rv_api::get_user_info(credentials).unwrap();
     let box_results = match user_info.is_admin() {
         true => rv_api::search_boxes(credentials, &query).unwrap(),
         false => Vec::new(),

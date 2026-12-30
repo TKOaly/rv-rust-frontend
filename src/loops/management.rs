@@ -1,5 +1,4 @@
-use super::user;
-
+use super::user::search_products;
 use crate::input;
 use crate::menu::Flow;
 use crate::menu::Menu;
@@ -11,7 +10,6 @@ use crate::rv_api::ApiResultValue;
 use crate::rv_api::ProductCategory;
 use crate::rv_api::UserInfo;
 use crate::utils;
-use crate::utils::clear_terminal;
 use crate::utils::print_error_line;
 use crate::utils::print_title;
 use crate::utils::printline;
@@ -21,17 +19,13 @@ use crate::TerminalIO;
 use crate::INPUT_TIMEOUT_LONG;
 
 use crossterm::{
-    cursor,
     event::{Event, KeyCode},
-    execute, queue,
-    style::{Print, PrintStyledContent, Stylize},
-    terminal, ExecutableCommand,
+    execute,
+    style::Print,
 };
-use input::InputEvent;
 use regex::Regex;
 use rv_api::ApiResult;
 use std::{sync::mpsc::RecvTimeoutError, time::Duration};
-use user::search_products;
 
 fn buy_in_box(
     barcode: &str,
