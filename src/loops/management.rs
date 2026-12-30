@@ -1109,186 +1109,38 @@ fn process_barcode_admin(
     return TimeoutResult::RESULT(());
 }
 
-fn print_management_loop_instructions(terminal_io: &mut TerminalIO) {
-    queue!(
-        terminal_io.writer,
-        cursor::MoveTo(0, terminal::size()?.1),
-        Print("=== management mode ===\r\n"),
-        PrintStyledContent("<barcode>".dark_green().bold()),
-        Print(" - IF FOUND update price and count ELSE add as a new item/box\r\n"),
-        PrintStyledContent("F".dark_green().bold()),
-        Print(" - list matching products\r\n"),
-        PrintStyledContent("I".dark_green().bold()),
-        Print(" - update all item/box properties\r\n"),
-        PrintStyledContent("S".dark_green().bold()),
-        Print(" - search for an username\r\n"),
-        PrintStyledContent("P".dark_green().bold()),
-        Print(" - change password of an user\r\n"),
-        PrintStyledContent("E".dark_green().bold()),
-        Print(" - generate temppasword and send it to user\r\n"),
-        PrintStyledContent("C".dark_green().bold()),
-        Print(" - clear terminal\r\n"),
-        PrintStyledContent("<enter>".dark_green().bold()),
-        Print(" - exit management mode\r\n"),
-    )
-    .unwrap();
-}
-
-fn print_management_loop_banner(terminal_io: &mut TerminalIO, logo: bool) {
-    if logo {
-        clear_terminal(terminal_io);
-    }
-
-    print_management_loop_instructions(terminal_io);
-
-    if logo {
-        utils::print_rv_logo(terminal_io);
-    }
-    printline(terminal_io, "");
-}
-
 pub fn management_mode_loop(
     terminal_io: &mut TerminalIO,
     credentials: &rv_api::AuthenticationResponse,
 ) -> TimeoutResult<()> {
-    let mut logo: bool = true;
-    'main: loop {
-        print_management_loop_banner(terminal_io, logo);
-        logo = false;
-        let user_info = rv_api::get_user_info(&credentials).unwrap();
-        execute!(
-            terminal_io.writer,
-            Print(&format!(
-                "Dear {}, your saldo is {} > ",
-                user_info.username,
-                utils::format_money(&user_info.money_balance)
-            ))
+    Menu::new(terminal_io, credentials, "management mode")
+        .add_barcode_action(
+            "IF FOUND update price and count ELSE add as a new item/box",
+            process_barcode_admin
         )
-        .unwrap();
+        .add_menu_action("I", "update all item/box properties", search_products)
+        .add_menu_action("S", "search for an username", change_item_properties)
+        .add_menu_action_with_long_timeout("S", "search for an username", search_for_user)
+        .add_menu_action_with_long_timeout(
+            "P",
+            "change password of an user",
+            change_user_password_admin,
+        )
+        .add_menu_action_with_long_timeout(
+            "E",
+            "generate temppasword and send it to user",
+            generate_temp_password_admin,
+        )
+        .add_menu_action("C", "clear terminal", |_, _| Flow::Clear)
+        .input_line(|c| {
+            let user = rv_api::get_user_info(c).unwrap();
+            format!(
+                "Dear {}, your saldo is {} > ",
+                user.username,
+                utils::format_money(&user.money_balance)
+            )
+        })
+        .run();
 
-        let mut command = String::new();
-        loop {
-            match terminal_io.recv.recv_timeout(INPUT_TIMEOUT_LONG) {
-                Err(RecvTimeoutError::Timeout) => return TimeoutResult::TIMEOUT,
-                Ok(InputEvent::Terminal(Event::Key(ev))) => match ev.code {
-                    KeyCode::Char(c) => match c.to_ascii_lowercase() {
-                        'f' => {
-                            printline(terminal_io, "\n");
-                            match search_products(terminal_io, credentials) {
-                                TimeoutResult::TIMEOUT => break 'main,
-                                _ => (),
-                            }
-                            printline(terminal_io, "\n");
-                            break;
-                        }
-                        'i' => {
-                            printline(terminal_io, "\n");
-                            match change_item_properties(terminal_io, &credentials) {
-                                TimeoutResult::TIMEOUT => return TimeoutResult::TIMEOUT,
-                                TimeoutResult::RESULT(_) => (),
-                            }
-                            printline(terminal_io, "");
-                            break;
-                        }
-                        's' => {
-                            printline(terminal_io, "\n");
-                            match search_for_user(INPUT_TIMEOUT_LONG, terminal_io, &credentials) {
-                                TimeoutResult::TIMEOUT => return TimeoutResult::TIMEOUT,
-                                TimeoutResult::RESULT(_) => (),
-                            }
-                            printline(terminal_io, "");
-                            break;
-                        }
-                        'p' => {
-                            printline(terminal_io, "\n");
-                            match change_user_password_admin(
-                                INPUT_TIMEOUT_LONG,
-                                terminal_io,
-                                &credentials,
-                            ) {
-                                TimeoutResult::TIMEOUT => return TimeoutResult::TIMEOUT,
-                                TimeoutResult::RESULT(_) => (),
-                            }
-                            printline(terminal_io, "");
-                            break;
-                        }
-                        'e' => {
-                            printline(terminal_io, "\n");
-                            match generate_temp_password_admin(
-                                INPUT_TIMEOUT_LONG,
-                                terminal_io,
-                                &credentials,
-                            ) {
-                                TimeoutResult::TIMEOUT => return TimeoutResult::TIMEOUT,
-                                TimeoutResult::RESULT(_) => (),
-                            }
-                            printline(terminal_io, "");
-                            break;
-                        }
-                        'c' => {
-                            logo = true;
-                            break;
-                        }
-                        '0'..='9' => {
-                            terminal_io.writer.execute(Print(c)).unwrap();
-                            command.push(c);
-                        }
-                        _ => {}
-                    },
-                    KeyCode::Backspace => {
-                        if !command.is_empty() {
-                            execute!(
-                                terminal_io.writer,
-                                cursor::MoveLeft(1),
-                                Print(" "),
-                                cursor::MoveLeft(1)
-                            )
-                            .unwrap();
-                            command.pop();
-                        }
-                    }
-                    KeyCode::Enter => {
-                        command = command.trim().to_string();
-                        utils::printline(terminal_io, "\r\n");
-                        if command.is_empty() {
-                            clear_terminal(terminal_io);
-                            break 'main;
-                        } else if Regex::new("^[0-9]+$").expect("").is_match(&command) {
-                            match process_barcode_admin(&command, terminal_io, credentials) {
-                                TimeoutResult::RESULT(_) => (),
-                                TimeoutResult::TIMEOUT => return TimeoutResult::TIMEOUT,
-                            }
-                            break;
-                        } else {
-                            utils::print_error_line(
-                                terminal_io,
-                                &format!("unknown command: {}\r\n", &command),
-                            );
-                            break;
-                        }
-                    }
-                    KeyCode::F(5) => {
-                        break;
-                    }
-                    _ => (),
-                },
-                Ok(InputEvent::Barcode(barcode)) => {
-                    let trimmed_barcode = barcode.trim();
-                    if Regex::new("^[0-9]+$").expect("").is_match(trimmed_barcode) {
-                        match process_barcode_admin(trimmed_barcode, terminal_io, credentials) {
-                            TimeoutResult::RESULT(_) => (),
-                            TimeoutResult::TIMEOUT => return TimeoutResult::TIMEOUT,
-                        }
-                    }
-                    break;
-                }
-                Ok(InputEvent::Rfid(_)) => {
-                    // Logout
-                    return TimeoutResult::RESULT(());
-                }
-                _ => (),
-            }
-        }
-    }
     TimeoutResult::RESULT(())
 }
