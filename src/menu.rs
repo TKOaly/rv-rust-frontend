@@ -33,63 +33,57 @@ struct MenuItem<C> {
 pub struct Menu<'a, C> {
     terminal_io: &'a mut TerminalIO,
     context: &'a C,
+    exit_label: String,
     title: String,
     items: Vec<MenuItem<C>>,
     input_line: fn(&C) -> String,
     barcode_action: Option<BarcodeAction<C>>,
+    timeout: Duration,
+    timeout_message: Option<String>,
 }
 
 impl<'a, C> Menu<'a, C> {
     pub fn new(terminal_io: &'a mut TerminalIO, context: &'a C, title: impl Into<String>) -> Self {
+        let title = title.into();
         Self {
             terminal_io,
             context,
-            title: title.into(),
+            exit_label: format!("exit {}", &title),
+            title,
             items: Vec::new(),
             input_line: |_| "> ".to_string(),
             barcode_action: None,
+            timeout: INPUT_TIMEOUT_SHORT,
+            timeout_message: None,
         }
     }
 
-    pub fn add_menu_action<R: Into<Flow> + 'static>(
+    pub fn add_menu_action(
         self,
         key: impl Into<String>,
         description: impl Into<String>,
-        action: impl Fn(&mut TerminalIO, &C) -> R + 'static,
-    ) -> Self
-    where
-        C: 'static,
-    {
-        self.push(
-            key,
-            description,
-            Some(Box::new(move |io, c| action(io, c).into())),
-        )
+        action: impl Fn(&mut TerminalIO, &C) -> Flow + 'static,
+    ) -> Self {
+        self.push(key, description, Some(Box::new(action)))
     }
 
-    pub fn add_menu_action_with_long_timeout<R: Into<Flow> + 'static>(
+    pub fn add_legacy_menu_action<T: 'static>(
         self,
         key: impl Into<String>,
         description: impl Into<String>,
-        action: fn(Duration, &mut TerminalIO, &C) -> R,
-    ) -> Self
-    where
-        C: 'static,
-    {
-        self.push(
-            key,
-            description,
-            Some(Box::new(move |io, c| {
-                action(INPUT_TIMEOUT_LONG, io, c).into()
-            })),
-        )
+        action: impl Fn(&mut TerminalIO, &C) -> TimeoutResult<T> + 'static,
+    ) -> Self {
+        self.add_menu_action(key, description, move |io, c| match action(io, c) {
+            TimeoutResult::TIMEOUT => Flow::Timeout,
+            TimeoutResult::RESULT(_) => Flow::InputLine,
+        })
     }
 
-    pub fn add_menu_action_with_short_timeout<R: Into<Flow> + 'static>(
+    pub fn add_menu_action_with_long_timeout<T: 'static>(
         self,
         key: impl Into<String>,
         description: impl Into<String>,
-        action: fn(Duration, &mut TerminalIO, &C) -> R,
+        action: fn(Duration, &mut TerminalIO, &C) -> TimeoutResult<T>,
     ) -> Self
     where
         C: 'static,
@@ -98,25 +92,76 @@ impl<'a, C> Menu<'a, C> {
             key,
             description,
             Some(Box::new(move |io, c| {
-                action(INPUT_TIMEOUT_SHORT, io, c).into()
+                match action(INPUT_TIMEOUT_LONG, io, c) {
+                    TimeoutResult::TIMEOUT => Flow::Timeout,
+                    TimeoutResult::RESULT(_) => Flow::Clear,
+                }
             })),
         )
     }
 
-    pub fn add_barcode_action<R: Into<Flow> + 'static>(
+    pub fn add_menu_action_with_short_timeout<T: 'static>(
+        self,
+        key: impl Into<String>,
+        description: impl Into<String>,
+        action: fn(Duration, &mut TerminalIO, &C) -> TimeoutResult<T>,
+    ) -> Self
+    where
+        C: 'static,
+    {
+        self.push(
+            key,
+            description,
+            Some(Box::new(move |io, c| {
+                match action(INPUT_TIMEOUT_SHORT, io, c) {
+                    TimeoutResult::TIMEOUT => Flow::Timeout,
+                    TimeoutResult::RESULT(_) => Flow::Clear,
+                }
+            })),
+        )
+    }
+
+    pub fn add_barcode_action<T: 'static>(
         mut self,
         description: impl Into<String>,
-        action: impl Fn(&str, &mut TerminalIO, &C) -> R + 'static,
-    ) -> Self
-    where
-        C: 'static,
-    {
-        self.barcode_action = Some(Box::new(move |code, io, c| action(code, io, c).into()));
+        action: impl Fn(&str, &mut TerminalIO, &C) -> TimeoutResult<T> + 'static,
+    ) -> Self {
+        self.barcode_action = Some(Box::new(move |code, io, c| match action(code, io, c) {
+            TimeoutResult::TIMEOUT => Flow::Timeout,
+            TimeoutResult::RESULT(_) => Flow::InputLine,
+        }));
         self.push("<barcode>", description, None)
+    }
+
+    pub fn add_submenu<T: 'static>(
+        self,
+        key: impl Into<String>,
+        description: impl Into<String>,
+        action: impl Fn(&mut TerminalIO, &C) -> TimeoutResult<T> + 'static,
+    ) -> Self {
+        self.add_menu_action(key, description, move |io, c| match action(io, c) {
+            TimeoutResult::TIMEOUT => Flow::Timeout,
+            TimeoutResult::RESULT(_) => Flow::Clear,
+        })
     }
 
     pub fn input_line(mut self, input_line: fn(&C) -> String) -> Self {
         self.input_line = input_line;
+        self
+    }
+
+    pub fn timeout(mut self, timeout: Duration) -> Self {
+        self.timeout = timeout;
+        self
+    }
+
+    pub fn timeout_message(mut self, message: impl Into<String>) -> Self {
+        self.timeout_message = Some(message.into());
+        self
+    }
+
+    pub fn exit_label(mut self, label: impl Into<String>) -> Self {
+        self.exit_label = label.into();
         self
     }
 
@@ -162,14 +207,14 @@ impl<'a, C> Menu<'a, C> {
         queue!(
             writer,
             PrintStyledContent("<enter>".dark_green().bold()),
-            Print(format!(" - exit {}\r\n", self.title)),
+            Print(format!(" - {}\r\n", self.exit_label)),
         )
         .unwrap();
 
         utils::printline(self.terminal_io, "");
 
-        let prompt = (self.input_line)(self.context);
-        execute!(self.terminal_io.writer, Print(prompt)).unwrap();
+        let input_line = (self.input_line)(self.context);
+        execute!(self.terminal_io.writer, Print(input_line)).unwrap();
     }
 
     fn submit(&mut self, code: &str) -> Flow {
@@ -188,8 +233,14 @@ impl<'a, C> Menu<'a, C> {
         let mut command = String::new();
 
         loop {
-            match self.terminal_io.recv.recv_timeout(INPUT_TIMEOUT_LONG) {
-                Err(RecvTimeoutError::Timeout) => return Flow::Timeout,
+            match self.terminal_io.recv.recv_timeout(self.timeout) {
+                Err(RecvTimeoutError::Timeout) => {
+                    if let Some(message) = self.timeout_message.as_ref() {
+                        utils::printline(self.terminal_io, message);
+                        std::thread::sleep(Duration::from_secs(2));
+                    }
+                    return Flow::Timeout;
+                }
 
                 Ok(InputEvent::Terminal(Event::Key(event))) => match event.code {
                     KeyCode::Char('q') => return Flow::Exit,

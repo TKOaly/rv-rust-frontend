@@ -1,4 +1,4 @@
-use crate::{INPUT_TIMEOUT_SHORT, NO_FONT_CHANGE, TerminalIO, input::InputEvent, menu::Flow};
+use crate::{input::InputEvent, menu::Flow, TerminalIO, INPUT_TIMEOUT_SHORT, NO_FONT_CHANGE};
 
 use super::input;
 use crossterm::{
@@ -12,15 +12,6 @@ use crossterm::{
 pub enum TimeoutResult<T> {
     RESULT(T),
     TIMEOUT,
-}
-
-impl<T> From<TimeoutResult<T>> for Flow {
-    fn from(result: TimeoutResult<T>) -> Self {
-        match result {
-            TimeoutResult::TIMEOUT => Flow::Timeout,
-            TimeoutResult::RESULT(_) => Flow::InputLine,
-        }
-    }
 }
 
 use core::str;

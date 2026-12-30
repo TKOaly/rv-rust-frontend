@@ -1,6 +1,8 @@
 use super::user;
 
 use crate::input;
+use crate::menu::Flow;
+use crate::menu::Menu;
 use crate::rv_api;
 use crate::rv_api::get_box_info_admin;
 use crate::rv_api::get_product_info;
@@ -1114,12 +1116,13 @@ pub fn management_mode_loop(
     credentials: &rv_api::AuthenticationResponse,
 ) -> TimeoutResult<()> {
     Menu::new(terminal_io, credentials, "management mode")
+        .timeout(INPUT_TIMEOUT_LONG)
         .add_barcode_action(
             "IF FOUND update price and count ELSE add as a new item/box",
-            process_barcode_admin
+            process_barcode_admin,
         )
-        .add_menu_action("I", "update all item/box properties", search_products)
-        .add_menu_action("S", "search for an username", change_item_properties)
+        .add_legacy_menu_action("I", "update all item/box properties", search_products)
+        .add_legacy_menu_action("S", "search for an username", change_item_properties)
         .add_menu_action_with_long_timeout("S", "search for an username", search_for_user)
         .add_menu_action_with_long_timeout(
             "P",

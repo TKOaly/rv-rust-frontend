@@ -308,23 +308,15 @@ pub fn settings_loop(
                 Err(RecvTimeoutError::Timeout) => return TimeoutResult::TIMEOUT,
                 Ok(InputEvent::Terminal(Event::Key(ev))) => match ev.code {
                     KeyCode::Char(c) => match c.to_ascii_lowercase() {
-                        'r' => {
-                            printline(terminal_io, "");
-                            match change_user_rfid(terminal_io, &credentials) {
-                                TimeoutResult::TIMEOUT => return TimeoutResult::TIMEOUT,
-                                TimeoutResult::RESULT(_) => (),
-                            }
-                            printline(terminal_io, "");
-                            break;
-                        }
+                        'r' => match change_user_rfid(terminal_io, &credentials) {
+                            TimeoutResult::TIMEOUT => return TimeoutResult::TIMEOUT,
+                            TimeoutResult::RESULT(_) => (),
+                        },
                         'v' => {
-                            printline(terminal_io, "");
                             match change_privacy(INPUT_TIMEOUT_SHORT, terminal_io, &credentials) {
                                 TimeoutResult::TIMEOUT => return TimeoutResult::TIMEOUT,
                                 TimeoutResult::RESULT(_) => (),
                             }
-                            printline(terminal_io, "");
-                            break;
                         }
                         'p' => {
                             printline(terminal_io, "\n");
@@ -336,17 +328,12 @@ pub fn settings_loop(
                                 TimeoutResult::TIMEOUT => return TimeoutResult::TIMEOUT,
                                 TimeoutResult::RESULT(_) => (),
                             }
-                            printline(terminal_io, "");
-                            break;
                         }
                         'n' => {
-                            printline(terminal_io, "");
                             match change_real_name(INPUT_TIMEOUT_LONG, terminal_io, &credentials) {
                                 TimeoutResult::TIMEOUT => return TimeoutResult::TIMEOUT,
                                 TimeoutResult::RESULT(_) => (),
                             }
-                            printline(terminal_io, "");
-                            break;
                         }
                         'e' => {
                             printline(terminal_io, "\n");
@@ -354,62 +341,20 @@ pub fn settings_loop(
                                 TimeoutResult::TIMEOUT => return TimeoutResult::TIMEOUT,
                                 TimeoutResult::RESULT(_) => (),
                             }
-                            printline(terminal_io, "");
-                            break;
                         }
                         'u' => {
                             if utils::is_barcode(&user_info.username) {
-                                printline(terminal_io, "");
                                 match change_username(INPUT_TIMEOUT_LONG, terminal_io, &credentials)
                                 {
                                     TimeoutResult::TIMEOUT => return TimeoutResult::TIMEOUT,
                                     TimeoutResult::RESULT(_) => (),
                                 }
-                                printline(terminal_io, "");
                             }
-                            break;
                         }
-                        'q' => {
-                            // Legacy behavior wanted by some old users, need not to show in the list of commands
-                            clear_terminal(terminal_io);
-                            break 'main;
-                        }
-                        _ => {}
                     },
-                    KeyCode::Backspace => {
-                        if !command.is_empty() {
-                            execute!(
-                                terminal_io.writer,
-                                cursor::MoveLeft(1),
-                                Print(" "),
-                                cursor::MoveLeft(1)
-                            )
-                            .unwrap();
-                            command.pop();
-                        }
-                    }
-                    KeyCode::Enter => {
-                        command = command.trim().to_string();
-                        utils::printline(terminal_io, "\r\n");
-                        if command.is_empty() {
-                            clear_terminal(terminal_io);
-                            break 'main;
-                        } else {
-                            utils::print_error_line(
-                                terminal_io,
-                                &format!("unknown command: {}\r\n", &command),
-                            );
-                            break;
-                        }
-                    }
-                    KeyCode::F(5) => {
-                        break;
-                    }
-                    _ => (),
                 },
-                _ => (),
             }
         }
+        TimeoutResult::RESULT(())
     }
-    TimeoutResult::RESULT(())
 }
