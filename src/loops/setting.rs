@@ -1,22 +1,15 @@
-use crate::input;
-use crate::rv_api;
-use crate::utils;
-use crate::utils::clear_terminal;
-use crate::utils::print_title;
-use crate::utils::printline;
-use crate::utils::TimeoutResult;
-use crate::TerminalIO;
-use crate::INPUT_TIMEOUT_LONG;
-use crate::INPUT_TIMEOUT_SHORT;
-
+use crate::{
+    input::InputEvent,
+    menu::Menu,
+    rv_api,
+    utils::{self, TimeoutResult},
+    TerminalIO, INPUT_TIMEOUT_SHORT,
+};
 use crossterm::{
-    cursor,
     event::{Event, KeyCode},
     execute, queue,
     style::{Print, PrintStyledContent, Stylize},
-    terminal,
 };
-use input::InputEvent;
 use std::sync::mpsc::RecvTimeoutError;
 use std::time::Duration;
 
@@ -25,7 +18,7 @@ fn change_username(
     terminal_io: &mut TerminalIO,
     credentials: &rv_api::AuthenticationResponse,
 ) -> TimeoutResult<()> {
-    print_title(terminal_io, "Change your username: ");
+    utils::print_title(terminal_io, "Change your username: ");
     execute!(terminal_io.writer, Print("New username: ")).unwrap();
     let username = match utils::readline(terminal_io, timeout) {
         TimeoutResult::TIMEOUT => {
@@ -51,7 +44,7 @@ fn change_real_name(
     terminal_io: &mut TerminalIO,
     credentials: &rv_api::AuthenticationResponse,
 ) -> TimeoutResult<()> {
-    print_title(terminal_io, "Change your FULL name: ");
+    utils::print_title(terminal_io, "Change your FULL name: ");
     execute!(terminal_io.writer, Print("Your FULL name: ")).unwrap();
     let full_name = match utils::readline(terminal_io, timeout) {
         TimeoutResult::TIMEOUT => {
@@ -76,7 +69,7 @@ fn change_user_email(
     terminal_io: &mut TerminalIO,
     credentials: &rv_api::AuthenticationResponse,
 ) -> TimeoutResult<()> {
-    print_title(terminal_io, "Change Email");
+    utils::print_title(terminal_io, "Change Email");
 
     execute!(terminal_io.writer, Print("Enter new email: ")).unwrap();
     let email1;
@@ -125,34 +118,34 @@ fn change_privacy(
     credentials: &rv_api::AuthenticationResponse,
 ) -> TimeoutResult<()> {
     utils::print_title(terminal_io, "Privacy Settings");
-    printline(terminal_io, "Change the account's privacy level");
-    printline(terminal_io, "0 = No restrictions");
-    printline(
+    utils::printline(terminal_io, "Change the account's privacy level");
+    utils::printline(terminal_io, "0 = No restrictions");
+    utils::printline(
         terminal_io,
         "1 = Hide username from public (for example, leaderboards)",
     );
-    printline(
+    utils::printline(
         terminal_io,
         "2 = Hide all data from public (for example, list of recent purchases)",
     );
-    printline(terminal_io, "<Enter> do not change");
+    utils::printline(terminal_io, "<Enter> do not change");
     loop {
         match terminal_io.recv.recv_timeout(timeout) {
-            Ok(input::InputEvent::Terminal(Event::Key(ev))) => match ev.code {
+            Ok(InputEvent::Terminal(Event::Key(ev))) => match ev.code {
                 KeyCode::Char(c) => match c {
                     '0' => {
                         rv_api::change_privacy_level(credentials, 0).unwrap();
-                        printline(terminal_io, "Changed privacy level to 0");
+                        utils::printline(terminal_io, "Changed privacy level to 0");
                         return TimeoutResult::RESULT(());
                     }
                     '1' => {
                         rv_api::change_privacy_level(credentials, 1).unwrap();
-                        printline(terminal_io, "Changed privacy level to 1");
+                        utils::printline(terminal_io, "Changed privacy level to 1");
                         return TimeoutResult::RESULT(());
                     }
                     '2' => {
                         rv_api::change_privacy_level(credentials, 2).unwrap();
-                        printline(terminal_io, "Changed privacy level to 2");
+                        utils::printline(terminal_io, "Changed privacy level to 2");
                         return TimeoutResult::RESULT(());
                     }
                     _ => (),
@@ -171,7 +164,7 @@ fn change_user_password_user(
     terminal_io: &mut TerminalIO,
     credentials: &rv_api::AuthenticationResponse,
 ) -> TimeoutResult<()> {
-    print_title(terminal_io, "Change password");
+    utils::print_title(terminal_io, "Change password");
 
     execute!(terminal_io.writer, Print("Enter new password: ")).unwrap();
     let password1;
@@ -216,7 +209,7 @@ fn change_user_rfid(
     terminal_io: &mut TerminalIO,
     credentials: &rv_api::AuthenticationResponse,
 ) -> TimeoutResult<()> {
-    print_title(terminal_io, "Set login RFID");
+    utils::print_title(terminal_io, "Set login RFID");
     utils::printline(
         terminal_io,
         "Scan RFID to use for logging in. ENTER to cancel.",
@@ -224,14 +217,14 @@ fn change_user_rfid(
     loop {
         match terminal_io.recv.recv_timeout(INPUT_TIMEOUT_SHORT) {
             Err(RecvTimeoutError::Timeout) => return TimeoutResult::TIMEOUT,
-            Ok(input::InputEvent::Terminal(Event::Key(ev))) => match ev.code {
+            Ok(InputEvent::Terminal(Event::Key(ev))) => match ev.code {
                 KeyCode::Enter => {
                     utils::printline(terminal_io, "RFID change cancelled");
                     return TimeoutResult::RESULT(());
                 }
                 _ => (),
             },
-            Ok(input::InputEvent::Rfid(rfid)) => {
+            Ok(InputEvent::Rfid(rfid)) => {
                 rv_api::change_rfid(credentials, &rfid).unwrap();
                 utils::printline(terminal_io, "RFID changed successfully");
                 return TimeoutResult::RESULT(());
@@ -241,175 +234,53 @@ fn change_user_rfid(
     }
 }
 
+// Keep your existing imports; also import Menu from your menu module.
+
+fn print_current_values(
+    terminal_io: &mut TerminalIO,
+    credentials: &rv_api::AuthenticationResponse,
+) {
+    let user = rv_api::get_user_info(credentials).unwrap();
+
+    queue!(
+        terminal_io.writer,
+        Print("Current values\r\n"),
+        PrintStyledContent("Name: ".dark_green().bold()),
+        Print(format!("{}\r\n", user.full_name)),
+        PrintStyledContent("Email: ".dark_green().bold()),
+        Print(format!("{}\r\n", user.email)),
+        PrintStyledContent("Privacy level: ".dark_green().bold()),
+        Print(format!("{}\r\n\r\n", user.privacy_level)),
+    )
+    .unwrap();
+}
+
 pub fn settings_loop(
     terminal_io: &mut TerminalIO,
     credentials: &rv_api::AuthenticationResponse,
 ) -> TimeoutResult<()> {
-    clear_terminal(terminal_io);
-    'main: loop {
-        let user_info = rv_api::get_user_info(&credentials).unwrap();
+    let username = rv_api::get_user_info(credentials).unwrap().username;
 
-        clear_terminal(terminal_io);
-
-        queue!(
-            terminal_io.writer,
-            cursor::MoveTo(0, terminal::size()?.1),
-            Print("Current values\r\n"),
-            PrintStyledContent("Name: ".dark_green().bold()),
-            Print(format!("{}\r\n", user_info.full_name)),
-            PrintStyledContent("Email: ".dark_green().bold()),
-            Print(format!("{}\r\n", user_info.email)),
-            PrintStyledContent("Privacy level: ".dark_green().bold()),
-            Print(format!("{}\r\n", user_info.privacy_level)),
-            Print("\r\n"),
-            Print("Available commands (press key to select):\r\n"),
-            PrintStyledContent("R".dark_green().bold()),
-            Print(" - manage your rfid\r\n"),
-            PrintStyledContent("P".dark_green().bold()),
-            Print(" - change your password\r\n"),
-            PrintStyledContent("E".dark_green().bold()),
-            Print(" - change your email\r\n"),
-            PrintStyledContent("N".dark_green().bold()),
-            Print(" - change your FULL name\r\n"),
-            PrintStyledContent("V".dark_green().bold()),
-            Print(" - change your privacy level\r\n"),
-        )
-        .unwrap();
-
-        if utils::is_barcode(&user_info.username) {
-            queue!(
-                terminal_io.writer,
-                PrintStyledContent("U".dark_green().bold()),
-                Print(" - change your username\r\n"),
+    let mut menu = Menu::new(terminal_io, credentials, "settings")
+        .show_logo(false)
+        .header(print_current_values)
+        .add_legacy_menu_action("R", "manage your rfid", change_user_rfid)
+        .add_menu_action_with_long_timeout("P", "change your password", change_user_password_user)
+        .add_menu_action_with_long_timeout("E", "change your email", change_user_email)
+        .add_menu_action_with_long_timeout("N", "change your FULL name", change_real_name)
+        .add_menu_action_with_short_timeout("V", "change your privacy level", change_privacy)
+        .input_line(|c| {
+            let user = rv_api::get_user_info(c).unwrap();
+            format!(
+                "Dear {}, your saldo is {} > ",
+                user.username,
+                utils::format_money(&user.money_balance)
             )
-            .unwrap();
-        }
+        });
 
-        queue!(
-            terminal_io.writer,
-            PrintStyledContent("<enter>".dark_green().bold()),
-            Print(" - exit settings\r\n"),
-        )
-        .unwrap();
-
-        execute!(
-            terminal_io.writer,
-            Print(&format!(
-                "\nDear {}, your saldo is {} > ",
-                user_info.username,
-                utils::format_money(&user_info.money_balance)
-            ))
-        )
-        .unwrap();
-
-        let mut command = String::new();
-        loop {
-            match terminal_io.recv.recv_timeout(INPUT_TIMEOUT_LONG) {
-                Err(RecvTimeoutError::Timeout) => return TimeoutResult::TIMEOUT,
-                Ok(InputEvent::Terminal(Event::Key(ev))) => match ev.code {
-                    KeyCode::Char(c) => match c.to_ascii_lowercase() {
-                        'r' => {
-                            printline(terminal_io, "");
-                            match change_user_rfid(terminal_io, &credentials) {
-                                TimeoutResult::TIMEOUT => return TimeoutResult::TIMEOUT,
-                                TimeoutResult::RESULT(_) => (),
-                            }
-                            printline(terminal_io, "");
-                            break;
-                        }
-                        'v' => {
-                            printline(terminal_io, "");
-                            match change_privacy(INPUT_TIMEOUT_SHORT, terminal_io, &credentials) {
-                                TimeoutResult::TIMEOUT => return TimeoutResult::TIMEOUT,
-                                TimeoutResult::RESULT(_) => (),
-                            }
-                            printline(terminal_io, "");
-                            break;
-                        }
-                        'p' => {
-                            printline(terminal_io, "\n");
-                            match change_user_password_user(
-                                INPUT_TIMEOUT_LONG,
-                                terminal_io,
-                                &credentials,
-                            ) {
-                                TimeoutResult::TIMEOUT => return TimeoutResult::TIMEOUT,
-                                TimeoutResult::RESULT(_) => (),
-                            }
-                            printline(terminal_io, "");
-                            break;
-                        }
-                        'n' => {
-                            printline(terminal_io, "");
-                            match change_real_name(INPUT_TIMEOUT_LONG, terminal_io, &credentials) {
-                                TimeoutResult::TIMEOUT => return TimeoutResult::TIMEOUT,
-                                TimeoutResult::RESULT(_) => (),
-                            }
-                            printline(terminal_io, "");
-                            break;
-                        }
-                        'e' => {
-                            printline(terminal_io, "\n");
-                            match change_user_email(INPUT_TIMEOUT_LONG, terminal_io, &credentials) {
-                                TimeoutResult::TIMEOUT => return TimeoutResult::TIMEOUT,
-                                TimeoutResult::RESULT(_) => (),
-                            }
-                            printline(terminal_io, "");
-                            break;
-                        }
-                        'u' => {
-                            if utils::is_barcode(&user_info.username) {
-                                printline(terminal_io, "");
-                                match change_username(INPUT_TIMEOUT_LONG, terminal_io, &credentials)
-                                {
-                                    TimeoutResult::TIMEOUT => return TimeoutResult::TIMEOUT,
-                                    TimeoutResult::RESULT(_) => (),
-                                }
-                                printline(terminal_io, "");
-                            }
-                            break;
-                        }
-                        'q' => {
-                            // Legacy behavior wanted by some old users, need not to show in the list of commands
-                            clear_terminal(terminal_io);
-                            break 'main;
-                        }
-                        _ => {}
-                    },
-                    KeyCode::Backspace => {
-                        if !command.is_empty() {
-                            execute!(
-                                terminal_io.writer,
-                                cursor::MoveLeft(1),
-                                Print(" "),
-                                cursor::MoveLeft(1)
-                            )
-                            .unwrap();
-                            command.pop();
-                        }
-                    }
-                    KeyCode::Enter => {
-                        command = command.trim().to_string();
-                        utils::printline(terminal_io, "\r\n");
-                        if command.is_empty() {
-                            clear_terminal(terminal_io);
-                            break 'main;
-                        } else {
-                            utils::print_error_line(
-                                terminal_io,
-                                &format!("unknown command: {}\r\n", &command),
-                            );
-                            break;
-                        }
-                    }
-                    KeyCode::F(5) => {
-                        break;
-                    }
-                    _ => (),
-                },
-                _ => (),
-            }
-        }
+    if utils::is_barcode(&username) {
+        menu = menu.add_menu_action_with_long_timeout("U", "change your username", change_username);
     }
-    TimeoutResult::RESULT(())
+
+    menu.run()
 }

@@ -1,41 +1,19 @@
 use super::management;
 use super::setting;
-
-use crate::input;
-use crate::rv_api;
-use crate::rv_api::get_product_info;
-use crate::rv_api::get_user_info;
-use crate::rv_api::return_product;
-use crate::rv_api::ApiResultPurchaseItem;
-use crate::rv_api::ApiResultPurchaseItemFailType;
-use crate::rv_api::UserInfoTrait;
-use crate::utils;
-use crate::utils::load_ascii;
-use crate::utils::print_error_line;
-use crate::utils::print_title;
-use crate::utils::printline;
-use crate::utils::purchase_fail_bell;
-use crate::utils::readline;
-use crate::utils::readline_barcode;
-use crate::utils::TimeoutResult;
-use crate::TerminalIO;
-use crate::INPUT_TIMEOUT_LONG;
-use crate::INPUT_TIMEOUT_SHORT;
-
+use crate::{
+    menu::{Flow, Menu},
+    rv_api::{
+        self, ApiResult, ApiResultPurchaseItem, ApiResultPurchaseItemFailType, UserInfoTrait,
+    },
+    utils::{self, load_ascii, TimeoutResult},
+    TerminalIO, INPUT_TIMEOUT_LONG, INPUT_TIMEOUT_SHORT,
+};
 use chrono::{DateTime, Local};
 use crossterm::{
-    cursor,
-    event::{Event, KeyCode},
-    execute, queue,
+    execute,
     style::{Color, Print, PrintStyledContent, Stylize},
-    terminal::{self, disable_raw_mode},
-    ExecutableCommand,
 };
-use input::InputEvent;
 use regex::Regex;
-use rv_api::ApiResult;
-use std::process::exit;
-use std::sync::mpsc::RecvTimeoutError;
 use std::sync::LazyLock;
 use std::thread::sleep;
 use std::time::Duration;
@@ -50,12 +28,12 @@ fn return_purchase(
     utils::print_title(terminal_io, "Return recent purchase");
 
     utils::printline(terminal_io, "Enter product barcode: ");
-    let barcode = match readline_barcode(terminal_io, INPUT_TIMEOUT_SHORT, true) {
+    let barcode = match utils::readline_barcode(terminal_io, INPUT_TIMEOUT_SHORT, true) {
         TimeoutResult::RESULT(s) => {
             if Regex::new("^[0-9]+$").unwrap().is_match(&s) {
                 s
             } else {
-                print_error_line(terminal_io, "Invalid barcode!");
+                utils::print_error_line(terminal_io, "Invalid barcode!");
 
                 std::thread::sleep(std::time::Duration::from_millis(2000));
                 return TimeoutResult::RESULT(());
@@ -64,15 +42,17 @@ fn return_purchase(
         TimeoutResult::TIMEOUT => return TimeoutResult::TIMEOUT,
     };
 
-    match return_product(credentials, &barcode).unwrap() {
+    match rv_api::return_product(credentials, &barcode).unwrap() {
         ApiResult::Success => {
-            let product = get_product_info(credentials, &barcode).unwrap();
-            printline(
+            let product = rv_api::get_product_info(credentials, &barcode).unwrap();
+            utils::printline(
                 terminal_io,
                 &format!("\nReturned product: {} successfully", product.name),
             );
         }
-        ApiResult::Fail(msg) => print_error_line(terminal_io, &format!("Return failed {msg}")),
+        ApiResult::Fail(msg) => {
+            utils::print_error_line(terminal_io, &format!("Return failed {msg}"))
+        }
     }
     TimeoutResult::RESULT(())
 }
@@ -81,15 +61,15 @@ fn multibuy(
     terminal_io: &mut TerminalIO,
     credentials: &rv_api::AuthenticationResponse,
 ) -> TimeoutResult<()> {
-    print_title(terminal_io, "Multibuy");
+    utils::print_title(terminal_io, "Multibuy");
 
     utils::printline(terminal_io, "Enter item barcode: ");
-    let barcode = match readline_barcode(terminal_io, INPUT_TIMEOUT_LONG, true) {
+    let barcode = match utils::readline_barcode(terminal_io, INPUT_TIMEOUT_LONG, true) {
         TimeoutResult::RESULT(s) => {
             if Regex::new("^[0-9]+$").unwrap().is_match(&s) {
                 s
             } else {
-                print_error_line(terminal_io, "Invalid barcode!");
+                utils::print_error_line(terminal_io, "Invalid barcode!");
                 std::thread::sleep(std::time::Duration::from_millis(2000));
                 return TimeoutResult::RESULT(());
             }
@@ -98,12 +78,12 @@ fn multibuy(
     };
 
     utils::printline(terminal_io, "Enter item count to buy: ");
-    let count: i32 = match readline(terminal_io, INPUT_TIMEOUT_LONG) {
+    let count: i32 = match utils::readline(terminal_io, INPUT_TIMEOUT_LONG) {
         TimeoutResult::RESULT(s) => {
             if Regex::new("^[1-9][0-9]*$").unwrap().is_match(&s) {
                 s.parse().unwrap()
             } else {
-                print_error_line(terminal_io, "Invalid count!");
+                utils::print_error_line(terminal_io, "Invalid count!");
                 std::thread::sleep(std::time::Duration::from_millis(2000));
                 return TimeoutResult::RESULT(());
             }
@@ -139,8 +119,8 @@ fn purchase_items(
             );
         }
         ApiResultPurchaseItem::Fail(x) => {
-            purchase_fail_bell();
-            let user_info = get_user_info(credentials).unwrap();
+            utils::purchase_fail_bell();
+            let user_info = rv_api::get_user_info(credentials).unwrap();
             utils::set_small_font();
             execute!(
                 terminal_io.writer,
@@ -169,18 +149,27 @@ fn purchase_items(
     }
 }
 
+pub fn process_barcode_user(
+    barcode: &str,
+    terminal_io: &mut TerminalIO,
+    credentials: &rv_api::AuthenticationResponse,
+) -> TimeoutResult<()> {
+    purchase_items(barcode, 1, terminal_io, credentials);
+    TimeoutResult::RESULT(())
+}
+
 pub fn search_products(
     terminal_io: &mut TerminalIO,
     credentials: &rv_api::AuthenticationResponse,
 ) -> TimeoutResult<()> {
-    print_title(terminal_io, "Product search");
-    printline(terminal_io, "Enter name or barcode:");
-    let query = match readline_barcode(terminal_io, INPUT_TIMEOUT_SHORT, false) {
+    utils::print_title(terminal_io, "Product search");
+    utils::printline(terminal_io, "Enter name or barcode:");
+    let query = match utils::readline_barcode(terminal_io, INPUT_TIMEOUT_SHORT, false) {
         TimeoutResult::RESULT(s) => s,
         TimeoutResult::TIMEOUT => return TimeoutResult::TIMEOUT,
     };
     let product_results = rv_api::search_products(credentials, &query).unwrap();
-    let user_info = get_user_info(credentials).unwrap();
+    let user_info = rv_api::get_user_info(credentials).unwrap();
     let box_results = match user_info.is_admin() {
         true => rv_api::search_boxes(credentials, &query).unwrap(),
         false => Vec::new(),
@@ -192,7 +181,7 @@ pub fn search_products(
         );
         return TimeoutResult::RESULT(());
     }
-    printline(terminal_io, "\r\nResult products: ");
+    utils::printline(terminal_io, "\r\nResult products: ");
     let mut dupehack: Vec<String> = Vec::new();
     for product in product_results {
         dupehack.push(format!(
@@ -215,10 +204,10 @@ pub fn search_products(
     dupehack.sort();
     dupehack.dedup();
     for line in dupehack {
-        printline(terminal_io, &line);
+        utils::printline(terminal_io, &line);
     }
     if user_info.is_admin() {
-        printline(terminal_io, "\r\nResult boxes: ");
+        utils::printline(terminal_io, "\r\nResult boxes: ");
         for box_result in box_results {
             utils::printline(
                 terminal_io,
@@ -239,7 +228,7 @@ fn deposit(
     terminal_io: &mut TerminalIO,
     credentials: &rv_api::AuthenticationResponse,
 ) -> TimeoutResult<()> {
-    print_title(terminal_io, "Deposit money");
+    utils::print_title(terminal_io, "Deposit money");
     utils::printline(
         terminal_io,
         "How much to deposit? Format: [0-9]+((\\.|,)[0-9][0-9])?",
@@ -253,7 +242,7 @@ fn deposit(
         .unwrap()
         .is_match(&input_line)
     {
-        printline(terminal_io, "");
+        utils::printline(terminal_io, "");
         utils::print_error_line(terminal_io, "Invalid input. Deposit aborted!");
         return TimeoutResult::RESULT(());
     }
@@ -267,7 +256,7 @@ fn deposit(
     };
 
     if amount > 25000 {
-        printline(terminal_io, "");
+        utils::printline(terminal_io, "");
         utils::print_error_line(
             terminal_io,
             "You can deposit at most 250 EUR at once. Deposit aborted!",
@@ -376,7 +365,7 @@ fn deposit(
                     rv_api::deposit(&credentials, &amount, "banktransfer").unwrap();
                     break;
                 } else {
-                    print_error_line(terminal_io, "Invalid deposit type entered!");
+                    utils::print_error_line(terminal_io, "Invalid deposit type entered!");
                 }
             }
         };
@@ -392,230 +381,69 @@ fn deposit(
     TimeoutResult::RESULT(())
 }
 
-fn print_user_loop_instructions(
+fn show_history(
     terminal_io: &mut TerminalIO,
     credentials: &rv_api::AuthenticationResponse,
-) {
-    let user_info = rv_api::get_user_info(&credentials).unwrap();
-    queue!(
-        terminal_io.writer,
-        cursor::MoveTo(0, terminal::size()?.1),
-        Print("Available commands (press key to select):\r\n"),
-        PrintStyledContent("<barcode>".dark_green()),
-        Print(" - buy this item\r\n"),
-        PrintStyledContent("B".dark_green().bold()),
-        Print(" - buy item multiple times\r\n"),
-        PrintStyledContent("D".dark_green().bold()),
-        Print(" - deposit to your account\r\n"),
-        PrintStyledContent("F".dark_green().bold()),
-        Print(" - list matching products\r\n"),
-        PrintStyledContent("H".dark_green().bold()),
-        Print(" - show purchase history\r\n"),
-        PrintStyledContent("U".dark_green().bold()),
-        Print(" - undo a recent purchase\r\n"),
-        PrintStyledContent("S".dark_green().bold()),
-        Print(" - change settings\r\n"),
-        PrintStyledContent("C".dark_green().bold()),
-        Print(" - clear terminal\r\n"),
-        PrintStyledContent("<enter>".dark_green().bold()),
-        Print(" - log out\r\n"),
-    )
-    .unwrap();
-    utils::print_rv_logo(terminal_io);
-    if user_info.is_admin() {
-        queue!(
-            terminal_io.writer,
-            PrintStyledContent("M".dark_green().bold()),
-            Print(" - enter management mode\r\n"),
-        )
-        .unwrap();
-    }
-}
+) -> Flow {
+    utils::print_title(terminal_io, "Recent purchases");
 
-fn print_user_loop_banner(
-    terminal_io: &mut TerminalIO,
-    credentials: &rv_api::AuthenticationResponse,
-) {
-    utils::clear_terminal(terminal_io);
-    print_user_loop_instructions(terminal_io, credentials);
-    printline(terminal_io, "");
+    let mut events = rv_api::purchase_history(credentials);
+    events.sort_by(|a, b| b.time.cmp(&a.time));
+
+    for event in events.iter().take(10).rev() {
+        let time = DateTime::parse_from_rfc3339(&event.time)
+            .unwrap()
+            .with_timezone(&chrono_tz::Europe::Helsinki)
+            .format("%d/%m/%Y %H:%M");
+        let action = if event.returned {
+            "bought [returned]"
+        } else {
+            "bought"
+        };
+
+        utils::printline(
+            terminal_io,
+            &format!(
+                "{time} {action} {} {}€",
+                event.product.name,
+                utils::format_money(&event.price)
+            ),
+        );
+    }
+
+    Flow::InputLine
 }
 
 pub fn user_loop(terminal_io: &mut TerminalIO, credentials: &rv_api::AuthenticationResponse) {
-    print_user_loop_banner(terminal_io, credentials);
+    let is_admin = rv_api::get_user_info(credentials).unwrap().is_admin();
 
-    'main: loop {
-        let user_info = rv_api::get_user_info(&credentials).unwrap();
-        execute!(
-            terminal_io.writer,
-            Print(&format!(
-                "Dear {}, your saldo is {} > ",
-                user_info.username,
-                utils::format_money(&user_info.money_balance)
-            ))
-        )
-        .unwrap();
+    let mut menu = Menu::new(terminal_io, credentials, "user menu")
+        .timeout_message("Timed out!")
+        .exit_label("log out")
+        .add_barcode_action("buy this item", process_barcode_user)
+        .add_legacy_menu_action("B", "buy item multiple times", multibuy)
+        .add_legacy_menu_action("D", "deposit to your account", deposit)
+        .add_legacy_menu_action("F", "list matching products", search_products)
+        .add_menu_action("H", "show purchase history", show_history)
+        .add_legacy_menu_action("U", "undo a recent purchase", return_purchase)
+        .add_submenu("S", "change settings", setting::settings_loop)
+        .add_menu_action("C", "clear terminal", |_, _| Flow::Clear);
 
-        let mut command = String::new();
-        loop {
-            match terminal_io.recv.recv_timeout(INPUT_TIMEOUT_SHORT) {
-                Err(RecvTimeoutError::Timeout) => {
-                    utils::printline(terminal_io, "Timed out!");
-                    std::thread::sleep(std::time::Duration::from_millis(2000));
-                    break 'main;
-                }
-                Ok(input::InputEvent::Terminal(Event::Key(ev))) => match ev.code {
-                    KeyCode::Char(c) => match c.to_ascii_lowercase() {
-                        'b' => {
-                            printline(terminal_io, "\n");
-                            match multibuy(terminal_io, credentials) {
-                                TimeoutResult::TIMEOUT => break 'main,
-                                _ => (),
-                            }
-                            printline(terminal_io, "");
-                            break;
-                        }
-                        'd' => {
-                            printline(terminal_io, "\n");
-                            match deposit(terminal_io, &credentials) {
-                                TimeoutResult::TIMEOUT => break 'main,
-                                _ => (),
-                            }
-                            printline(terminal_io, "");
-                            break;
-                        }
-                        'f' => {
-                            printline(terminal_io, "\n");
-                            match search_products(terminal_io, credentials) {
-                                TimeoutResult::TIMEOUT => break 'main,
-                                _ => (),
-                            }
-                            printline(terminal_io, "");
-                            break;
-                        }
-                        'h' => {
-                            printline(terminal_io, "\n");
-                            print_title(terminal_io, "Recent purchases");
-                            let mut events = rv_api::purchase_history(credentials);
-                            events.sort_by(|a, b| b.time.cmp(&a.time));
-                            events.iter().take(10).rev().for_each(|event| {
-                                printline(
-                                    terminal_io,
-                                    &format!(
-                                        "{}{}{} {}€",
-                                        DateTime::parse_from_rfc3339(&event.time)
-                                            .unwrap()
-                                            .with_timezone(&chrono_tz::Europe::Helsinki)
-                                            .format("%d/%m/%Y %H:%M"),
-                                        if event.returned {
-                                            " bought [returned] "
-                                        } else {
-                                            " bought "
-                                        },
-                                        event.product.name,
-                                        utils::format_money(&event.price)
-                                    ),
-                                )
-                            });
-                            printline(terminal_io, "");
-                            break;
-                        }
-                        'm' => {
-                            if user_info.is_admin() {
-                                printline(terminal_io, "\n");
-                                match management::management_mode_loop(terminal_io, credentials) {
-                                    TimeoutResult::TIMEOUT => break 'main,
-                                    _ => (),
-                                }
-                                print_user_loop_instructions(terminal_io, credentials);
-                                break;
-                            }
-                        }
-                        's' => {
-                            printline(terminal_io, "\n");
-                            match setting::settings_loop(terminal_io, credentials) {
-                                TimeoutResult::TIMEOUT => break 'main,
-                                _ => (),
-                            }
-                            print_user_loop_instructions(terminal_io, credentials);
-                            break;
-                        }
-                        'u' => {
-                            printline(terminal_io, "\n");
-                            match return_purchase(terminal_io, credentials) {
-                                TimeoutResult::TIMEOUT => break 'main,
-                                _ => (),
-                            }
-                            printline(terminal_io, "");
-                            break;
-                        }
-                        'q' => {
-                            // Legacy behavior wanted by some old users, need not to show in the list of commands
-                            break 'main; // Logout
-                        }
-                        'c' => {
-                            // Clear current terminal view
-                            // Useful after registering, if you want to see the list of commands
-                            // after logging in
-                            break print_user_loop_banner(terminal_io, credentials);
-                        }
-                        '0'..='9' => {
-                            terminal_io.writer.execute(Print(c)).unwrap();
-                            command.push(c);
-                        }
-                        _ => (),
-                    },
-                    KeyCode::Backspace => {
-                        if !command.is_empty() {
-                            execute!(
-                                terminal_io.writer,
-                                cursor::MoveLeft(1),
-                                Print(" "),
-                                cursor::MoveLeft(1)
-                            )
-                            .unwrap();
-                            command.pop();
-                        }
-                    }
-                    KeyCode::Enter => {
-                        command = command.trim().to_string();
-                        utils::printline(terminal_io, "\r\n");
-                        if command.is_empty() {
-                            break 'main; // Logout
-                        } else if command == "exit" {
-                            disable_raw_mode().unwrap();
-                            exit(0);
-                        } else if Regex::new("^[0-9]+$").expect("").is_match(&command) {
-                            purchase_items(&command, 1, terminal_io, credentials);
-                            printline(terminal_io, "");
-                            break;
-                        } else {
-                            utils::print_error_line(
-                                terminal_io,
-                                &format!("unknown command: {}\r\n", &command),
-                            );
-                            break;
-                        }
-                    }
-                    KeyCode::F(5) => {
-                        break;
-                    }
-                    _ => (),
-                },
-                Ok(InputEvent::Barcode(barcode)) => {
-                    let trimmed_barcode = barcode.trim();
-                    if Regex::new("^[0-9]+$").expect("").is_match(trimmed_barcode) {
-                        purchase_items(&trimmed_barcode, 1, terminal_io, credentials);
-                        printline(terminal_io, "");
-                        break;
-                    }
-                }
-                Ok(InputEvent::Rfid(_)) => {
-                    // Logout
-                    return;
-                }
-                _ => (),
-            };
-        }
+    if is_admin {
+        menu = menu.add_submenu(
+            "M",
+            "enter management mode",
+            management::management_mode_loop,
+        );
     }
+
+    menu.input_line(|c| {
+        let user = rv_api::get_user_info(c).unwrap();
+        format!(
+            "Dear {}, your saldo is {} > ",
+            user.username,
+            utils::format_money(&user.money_balance)
+        )
+    })
+    .run();
 }

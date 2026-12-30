@@ -2,29 +2,23 @@ mod management;
 mod setting;
 mod user;
 
-use crate::input;
-use crate::rv_api;
-use crate::utils;
-use crate::utils::clear_terminal;
-use crate::TerminalIO;
-use crate::DEVELOPMENT_MODE;
-use crate::INPUT_TIMEOUT_LONG;
-use crate::INPUT_TIMEOUT_SHORT;
-
+use crate::{
+    input::InputEvent,
+    rv_api::{self, ApiResult, ApiResultValue},
+    utils::{self, ConfirmResult, TimeoutResult},
+    TerminalIO, DEVELOPMENT_MODE, INPUT_TIMEOUT_LONG, INPUT_TIMEOUT_SHORT,
+};
 use crossterm::{
     cursor::{self, RestorePosition, SavePosition},
     event::{Event, KeyCode},
     execute, queue,
     style::Print,
 };
-
-use rv_api::{login_rfid, ApiResult, ApiResultValue};
 use std::{
     io,
     sync::mpsc::RecvTimeoutError,
     time::{Duration, Instant},
 };
-use utils::{ConfirmResult, TimeoutResult};
 
 fn register(username: &str, terminal_io: &mut TerminalIO) -> TimeoutResult<()> {
     utils::printline(
@@ -289,7 +283,7 @@ fn set_valid_full_name(
 
 pub fn main_loop(terminal_io: &mut TerminalIO) -> io::Result<()> {
     'main: loop {
-        clear_terminal(terminal_io);
+        utils::clear_terminal(terminal_io);
         let leaderboard = match rv_api::get_leaderboard().unwrap() {
             ApiResultValue::Success(v) => v,
             ApiResultValue::Fail(err) => {
@@ -324,7 +318,7 @@ pub fn main_loop(terminal_io: &mut TerminalIO) -> io::Result<()> {
         let mut username = String::new();
         loop {
             match &terminal_io.recv.recv().unwrap() {
-                input::InputEvent::Terminal(Event::Key(ev)) => match ev.code {
+                InputEvent::Terminal(Event::Key(ev)) => match ev.code {
                     KeyCode::Char(c) => {
                         username.push(c);
                         execute!(terminal_io.writer, Print(c))?;
@@ -348,7 +342,7 @@ pub fn main_loop(terminal_io: &mut TerminalIO) -> io::Result<()> {
                     }
                     _ => (),
                 },
-                input::InputEvent::Rfid(rfid) => match login_rfid(&rfid) {
+                InputEvent::Rfid(rfid) => match rv_api::login_rfid(&rfid) {
                     Some(credentials) => {
                         user::user_loop(terminal_io, &credentials);
                         (&terminal_io, &credentials);
@@ -382,7 +376,7 @@ pub fn main_loop(terminal_io: &mut TerminalIO) -> io::Result<()> {
                     std::thread::sleep(std::time::Duration::from_millis(2000));
                     continue 'main;
                 }
-                Ok(input::InputEvent::Terminal(Event::Key(ev))) => match ev.code {
+                Ok(InputEvent::Terminal(Event::Key(ev))) => match ev.code {
                     KeyCode::Char(c) => {
                         password.push(c);
                     }
@@ -399,7 +393,7 @@ pub fn main_loop(terminal_io: &mut TerminalIO) -> io::Result<()> {
                     }
                     _ => (),
                 },
-                Ok(input::InputEvent::Rfid(rfid)) => match login_rfid(&rfid) {
+                Ok(InputEvent::Rfid(rfid)) => match rv_api::login_rfid(&rfid) {
                     Some(credentials) => {
                         let user = match rv_api::get_user_info(&credentials) {
                             Err(_) => {

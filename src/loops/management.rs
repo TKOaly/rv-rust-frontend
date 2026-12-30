@@ -1,35 +1,18 @@
-use super::user;
-
-use crate::input;
-use crate::rv_api;
-use crate::rv_api::get_box_info_admin;
-use crate::rv_api::get_product_info;
-use crate::rv_api::update_box;
-use crate::rv_api::ApiResultValue;
-use crate::rv_api::ProductCategory;
-use crate::rv_api::UserInfo;
-use crate::utils;
-use crate::utils::clear_terminal;
-use crate::utils::print_error_line;
-use crate::utils::print_title;
-use crate::utils::printline;
-use crate::utils::readline_barcode;
-use crate::utils::TimeoutResult;
-use crate::TerminalIO;
-use crate::INPUT_TIMEOUT_LONG;
-
-use crossterm::{
-    cursor,
-    event::{Event, KeyCode},
-    execute, queue,
-    style::{Print, PrintStyledContent, Stylize},
-    terminal, ExecutableCommand,
+use super::user::search_products;
+use crate::{
+    input::InputEvent,
+    menu::{Flow, Menu},
+    rv_api::{self, ApiResult, ApiResultValue, ProductCategory, UserInfo},
+    utils::{self, TimeoutResult},
+    TerminalIO, INPUT_TIMEOUT_LONG,
 };
-use input::InputEvent;
+use crossterm::{
+    event::{Event, KeyCode},
+    execute,
+    style::Print,
+};
 use regex::Regex;
-use rv_api::ApiResult;
 use std::{sync::mpsc::RecvTimeoutError, time::Duration};
-use user::search_products;
 
 fn buy_in_box(
     barcode: &str,
@@ -39,7 +22,7 @@ fn buy_in_box(
     let box_ = match rv_api::get_box_info_admin(barcode, credentials).unwrap() {
         Some(b) => b,
         None => {
-            print_error_line(
+            utils::print_error_line(
                 terminal_io,
                 &format!("Buy in error: No box found with barcode {}", barcode),
             );
@@ -79,7 +62,7 @@ fn buy_in_box(
             TimeoutResult::RESULT(s) => s,
         };
         if input_line.len() == 0 {
-            printline(terminal_io, "Nothing changed.");
+            utils::printline(terminal_io, "Nothing changed.");
             break;
         } else if Regex::new("^[0-9]+\\.[0-9][0-9]$")
             .expect("")
@@ -98,10 +81,10 @@ fn buy_in_box(
             );
             break;
         } else {
-            print_error_line(terminal_io, "Invalid price entered, please retry!\n");
+            utils::print_error_line(terminal_io, "Invalid price entered, please retry!\n");
         }
     }
-    printline(terminal_io, "");
+    utils::printline(terminal_io, "");
 
     let mut sell_price = box_.product.sell_price;
     loop {
@@ -129,9 +112,9 @@ fn buy_in_box(
         };
         if input_line.len() == 0 {
             if buy_price_changed {
-                printline(terminal_io, "Using the suggested price.");
+                utils::printline(terminal_io, "Using the suggested price.");
             } else {
-                printline(terminal_io, "Nothing changed.");
+                utils::printline(terminal_io, "Nothing changed.");
             }
             break;
         } else if Regex::new("^[0-9]+\\.[0-9][0-9]$")
@@ -141,10 +124,10 @@ fn buy_in_box(
             sell_price = input_line.replace(".", "").parse().unwrap();
             break;
         } else {
-            print_error_line(terminal_io, "Invalid price entered, please retry!\n");
+            utils::print_error_line(terminal_io, "Invalid price entered, please retry!\n");
         }
     }
-    printline(terminal_io, "");
+    utils::printline(terminal_io, "");
     let box_count = loop {
         utils::printline(terminal_io, "Enter how many boxes to add. Format: [0-9]+");
         utils::printline(terminal_io, &format!("Modify or keep [0]: "));
@@ -157,12 +140,12 @@ fn buy_in_box(
         } else if Regex::new("^[0-9]+").expect("").is_match(&input_line) {
             break input_line.parse().unwrap();
         } else {
-            print_error_line(terminal_io, "Invalid stock entered, please retry!\n");
+            utils::print_error_line(terminal_io, "Invalid stock entered, please retry!\n");
         }
     };
-    printline(terminal_io, "");
+    utils::printline(terminal_io, "");
     if box_count == 0 {
-        printline(terminal_io, "Added 0 boxes.");
+        utils::printline(terminal_io, "Added 0 boxes.");
         return TimeoutResult::RESULT(());
     }
 
@@ -175,7 +158,7 @@ fn buy_in_box(
                 box_.items_per_box * box_count
             ),
         ),
-        ApiResult::Fail(msg) => print_error_line(terminal_io, &msg),
+        ApiResult::Fail(msg) => utils::print_error_line(terminal_io, &msg),
     }
 
     TimeoutResult::RESULT(())
@@ -215,7 +198,7 @@ fn buy_in_product(
             TimeoutResult::RESULT(s) => s,
         };
         if input_line.len() == 0 {
-            printline(terminal_io, "Nothing changed.");
+            utils::printline(terminal_io, "Nothing changed.");
             break;
         } else if Regex::new("^[0-9]+\\.[0-9][0-9]$")
             .expect("")
@@ -225,10 +208,10 @@ fn buy_in_product(
             buy_price_changed = true;
             break;
         } else {
-            print_error_line(terminal_io, "Invalid price entered, please retry!\n");
+            utils::print_error_line(terminal_io, "Invalid price entered, please retry!\n");
         }
     }
-    printline(terminal_io, "");
+    utils::printline(terminal_io, "");
 
     let mut sell_price = product.sell_price;
     loop {
@@ -261,9 +244,9 @@ fn buy_in_product(
         };
         if input_line.len() == 0 {
             if buy_price_changed {
-                printline(terminal_io, "Using the suggested price.");
+                utils::printline(terminal_io, "Using the suggested price.");
             } else {
-                printline(terminal_io, "Nothing changed.");
+                utils::printline(terminal_io, "Nothing changed.");
             }
             break;
         } else if Regex::new("^[0-9]+\\.[0-9][0-9]$")
@@ -273,10 +256,10 @@ fn buy_in_product(
             sell_price = input_line.replace(".", "").parse().unwrap();
             break;
         } else {
-            print_error_line(terminal_io, "Invalid price entered, please retry!\n");
+            utils::print_error_line(terminal_io, "Invalid price entered, please retry!\n");
         }
     }
-    printline(terminal_io, "");
+    utils::printline(terminal_io, "");
     let count = loop {
         utils::printline(
             terminal_io,
@@ -296,13 +279,13 @@ fn buy_in_product(
                 break count;
             }
             None => {
-                print_error_line(terminal_io, "Invalid count entered, please retry!\n");
+                utils::print_error_line(terminal_io, "Invalid count entered, please retry!\n");
             }
         }
     };
-    printline(terminal_io, "");
+    utils::printline(terminal_io, "");
     if count == 0 {
-        printline(terminal_io, "Added 0 products to stock.");
+        utils::printline(terminal_io, "Added 0 products to stock.");
         return TimeoutResult::RESULT(());
     }
 
@@ -330,11 +313,11 @@ fn new_product(
     if input_line.len() > 0 {
         name = input_line.to_string();
     } else {
-        printline(terminal_io, "Cancelled.");
+        utils::printline(terminal_io, "Cancelled.");
         return TimeoutResult::RESULT(());
     }
 
-    printline(terminal_io, "");
+    utils::printline(terminal_io, "");
 
     let buy_price = loop {
         utils::printline(
@@ -347,7 +330,7 @@ fn new_product(
             TimeoutResult::RESULT(s) => s,
         };
         if input_line.len() == 0 {
-            printline(terminal_io, "Cancelled.");
+            utils::printline(terminal_io, "Cancelled.");
             return TimeoutResult::RESULT(());
         } else if Regex::new("^[0-9]+\\.[0-9][0-9]$")
             .expect("")
@@ -355,10 +338,10 @@ fn new_product(
         {
             break input_line.replace(".", "").parse().unwrap();
         } else {
-            print_error_line(terminal_io, "Invalid price entered, please retry!\n");
+            utils::print_error_line(terminal_io, "Invalid price entered, please retry!\n");
         }
     };
-    printline(terminal_io, "");
+    utils::printline(terminal_io, "");
 
     let sell_price = loop {
         utils::printline(
@@ -389,7 +372,7 @@ fn new_product(
             TimeoutResult::RESULT(s) => s,
         };
         if input_line.len() == 0 {
-            printline(terminal_io, "Using the suggested price.");
+            utils::printline(terminal_io, "Using the suggested price.");
             break suggested_price;
         } else if Regex::new("^[0-9]+\\.[0-9][0-9]$")
             .expect("")
@@ -397,10 +380,10 @@ fn new_product(
         {
             break input_line.replace(".", "").parse().unwrap();
         } else {
-            print_error_line(terminal_io, "Invalid price entered, please retry!\n");
+            utils::print_error_line(terminal_io, "Invalid price entered, please retry!\n");
         }
     };
-    printline(terminal_io, "");
+    utils::printline(terminal_io, "");
     let stock = loop {
         let suggested_stock = 0;
         utils::printline(
@@ -413,7 +396,7 @@ fn new_product(
             TimeoutResult::RESULT(s) => s,
         };
         if input_line.len() == 0 {
-            printline(terminal_io, "Nothing changed.");
+            utils::printline(terminal_io, "Nothing changed.");
             break suggested_stock;
         }
         match utils::calculator_input(&input_line) {
@@ -421,11 +404,11 @@ fn new_product(
                 break stock;
             }
             None => {
-                print_error_line(terminal_io, "Invalid stock entered, please retry!\n");
+                utils::print_error_line(terminal_io, "Invalid stock entered, please retry!\n");
             }
         }
     };
-    printline(terminal_io, "");
+    utils::printline(terminal_io, "");
 
     let category = loop {
         utils::printline(terminal_io, "Enter product category id.");
@@ -442,7 +425,7 @@ fn new_product(
             TimeoutResult::RESULT(s) => s,
         };
         if input_line.len() == 0 {
-            print_error_line(terminal_io, "Invalid category id entered, please retry!\n");
+            utils::print_error_line(terminal_io, "Invalid category id entered, please retry!\n");
             continue;
         } else if Regex::new("^[0-9]+").expect("").is_match(&input_line) {
             let chosen: i32 = input_line.parse().unwrap();
@@ -454,12 +437,15 @@ fn new_product(
                     };
                 }
                 None => {
-                    print_error_line(terminal_io, "Invalid category id entered, please retry!\n");
+                    utils::print_error_line(
+                        terminal_io,
+                        "Invalid category id entered, please retry!\n",
+                    );
                     continue;
                 }
             }
         } else {
-            print_error_line(terminal_io, "Invalid category entered, please retry!\n");
+            utils::print_error_line(terminal_io, "Invalid category entered, please retry!\n");
         }
     };
     match rv_api::add_product(
@@ -517,18 +503,18 @@ fn new_box(
                     {
                         return TimeoutResult::TIMEOUT;
                     }
-                    if get_product_info(credentials, &product_barcode).is_none() {
-                        print_error_line(terminal_io, "Adding new product failed!");
+                    if rv_api::get_product_info(credentials, &product_barcode).is_none() {
+                        utils::print_error_line(terminal_io, "Adding new product failed!");
                         return TimeoutResult::RESULT(());
                     }
                 }
             }
             break product_barcode;
         } else {
-            print_error_line(terminal_io, "Invalid barcode entered, please retry!\n");
+            utils::print_error_line(terminal_io, "Invalid barcode entered, please retry!\n");
         }
     };
-    printline(terminal_io, "");
+    utils::printline(terminal_io, "");
 
     let items_per_box;
     loop {
@@ -544,10 +530,10 @@ fn new_box(
             items_per_box = input_line.parse().unwrap();
             break;
         } else {
-            print_error_line(terminal_io, "Invalid number entered, please retry!\n");
+            utils::print_error_line(terminal_io, "Invalid number entered, please retry!\n");
         }
     }
-    printline(terminal_io, "");
+    utils::printline(terminal_io, "");
 
     match rv_api::add_box(barcode, &product_barcode, items_per_box, credentials).unwrap() {
         ApiResult::Success => {
@@ -555,7 +541,7 @@ fn new_box(
             utils::printline(terminal_io, &format!(""));
             return buy_in_box(barcode, terminal_io, credentials);
         }
-        ApiResult::Fail(msg) => print_error_line(terminal_io, &msg),
+        ApiResult::Fail(msg) => utils::print_error_line(terminal_io, &msg),
     }
     TimeoutResult::RESULT(())
 }
@@ -565,14 +551,14 @@ fn new_item(
     terminal_io: &mut TerminalIO,
     credentials: &rv_api::AuthenticationResponse,
 ) -> TimeoutResult<()> {
-    printline(
+    utils::printline(
         terminal_io,
         &format!("Add a new box or product? [bp] or Enter to cancel."),
     );
     loop {
         match terminal_io.recv.recv_timeout(INPUT_TIMEOUT_LONG) {
             Err(RecvTimeoutError::Timeout) => return TimeoutResult::TIMEOUT,
-            Ok(input::InputEvent::Terminal(Event::Key(ev))) => match ev.code {
+            Ok(InputEvent::Terminal(Event::Key(ev))) => match ev.code {
                 KeyCode::Enter => {
                     utils::printline(terminal_io, "Cancelled!");
                     return TimeoutResult::RESULT(());
@@ -599,14 +585,14 @@ fn change_item_properties(
     terminal_io: &mut TerminalIO,
     credentials: &rv_api::AuthenticationResponse,
 ) -> TimeoutResult<()> {
-    print_title(terminal_io, "Change item properties");
+    utils::print_title(terminal_io, "Change item properties");
     utils::printline(terminal_io, "Enter barcode: ");
-    let barcode = match readline_barcode(terminal_io, INPUT_TIMEOUT_LONG, true) {
+    let barcode = match utils::readline_barcode(terminal_io, INPUT_TIMEOUT_LONG, true) {
         TimeoutResult::RESULT(s) => {
             if Regex::new("^[0-9]+$").unwrap().is_match(&s) {
                 s
             } else {
-                print_error_line(terminal_io, "invalid barcode!");
+                utils::print_error_line(terminal_io, "invalid barcode!");
                 std::thread::sleep(std::time::Duration::from_millis(2000));
                 return TimeoutResult::RESULT(());
             }
@@ -641,29 +627,32 @@ fn change_box_properties(
     let box_result = match rv_api::get_box_info_admin(&barcode, &credentials).unwrap() {
         Some(b) => b,
         None => {
-            print_error_line(terminal_io, &format!("No box found with {barcode}"));
+            utils::print_error_line(terminal_io, &format!("No box found with {barcode}"));
             return TimeoutResult::RESULT(());
         }
     };
     let mut product_barcode = box_result.product.barcode;
-    printline(
+    utils::printline(
         terminal_io,
         &format!("Current itembarcode: '{product_barcode}'"),
     );
-    printline(
+    utils::printline(
         terminal_io,
         &format!("Modify or keep [{product_barcode}]: "),
     );
-    let input_line = match readline_barcode(terminal_io, INPUT_TIMEOUT_LONG, true) {
+    let input_line = match utils::readline_barcode(terminal_io, INPUT_TIMEOUT_LONG, true) {
         TimeoutResult::TIMEOUT => return TimeoutResult::TIMEOUT,
         TimeoutResult::RESULT(s) => s,
     };
     if input_line.len() > 0 {
-        match get_product_info(credentials, &input_line) {
+        match rv_api::get_product_info(credentials, &input_line) {
             Some(_) => product_barcode = input_line,
-            None => match get_box_info_admin(&input_line, credentials).unwrap() {
+            None => match rv_api::get_box_info_admin(&input_line, credentials).unwrap() {
                 Some(_) => {
-                    print_error_line(terminal_io, "Box with the given barcode already exists!");
+                    utils::print_error_line(
+                        terminal_io,
+                        "Box with the given barcode already exists!",
+                    );
                     return TimeoutResult::RESULT(());
                 }
                 None => {
@@ -672,8 +661,8 @@ fn change_box_properties(
                     {
                         return TimeoutResult::TIMEOUT;
                     }
-                    if get_product_info(credentials, &input_line).is_none() {
-                        print_error_line(terminal_io, "Adding new item failed!");
+                    if rv_api::get_product_info(credentials, &input_line).is_none() {
+                        utils::print_error_line(terminal_io, "Adding new item failed!");
                         return TimeoutResult::RESULT(());
                     }
                     product_barcode = input_line;
@@ -681,16 +670,16 @@ fn change_box_properties(
             },
         }
     } else {
-        printline(terminal_io, "Nothing changed.");
+        utils::printline(terminal_io, "Nothing changed.");
     }
 
     let mut items_per_box = box_result.items_per_box;
     loop {
-        printline(
+        utils::printline(
             terminal_io,
             &format!("Current items per box: '{items_per_box}'"),
         );
-        printline(
+        utils::printline(
             terminal_io,
             &format!("Modify or keep [{items_per_box}] Format: [0-9]+: "),
         );
@@ -699,24 +688,24 @@ fn change_box_properties(
             TimeoutResult::RESULT(s) => s,
         };
         if input_line.len() == 0 {
-            printline(terminal_io, "Nothing changed.");
+            utils::printline(terminal_io, "Nothing changed.");
             break;
         } else {
             if Regex::new("^[0-9]+").expect("").is_match(&input_line) {
                 items_per_box = input_line.parse().unwrap();
                 break;
             } else {
-                print_error_line(terminal_io, "Invalid number entered, please retry!\n");
+                utils::print_error_line(terminal_io, "Invalid number entered, please retry!\n");
             }
         }
     }
-    match update_box(&barcode, items_per_box, &product_barcode, credentials) {
-        ApiResult::Success => printline(terminal_io, "Box modified successfully."),
+    match rv_api::update_box(&barcode, items_per_box, &product_barcode, credentials) {
+        ApiResult::Success => utils::printline(terminal_io, "Box modified successfully."),
         ApiResult::Fail(msg) => {
-            print_error_line(terminal_io, &format!("Modifying box failed: {msg}"))
+            utils::print_error_line(terminal_io, &format!("Modifying box failed: {msg}"))
         }
     }
-    printline(terminal_io, "");
+    utils::printline(terminal_io, "");
 
     TimeoutResult::RESULT(())
 }
@@ -746,7 +735,7 @@ fn change_product_properties(
     if input_line.len() > 0 && Regex::new("^[0-9]+").expect("").is_match(&input_line) {
         barcode = input_line.to_string();
     } else {
-        printline(terminal_io, "Nothing changed.");
+        utils::printline(terminal_io, "Nothing changed.");
     }
 
     let mut name = product.name;
@@ -760,10 +749,10 @@ fn change_product_properties(
     if input_line.len() > 0 {
         name = input_line.to_string();
     } else {
-        printline(terminal_io, "Nothing changed.");
+        utils::printline(terminal_io, "Nothing changed.");
     }
 
-    printline(terminal_io, "");
+    utils::printline(terminal_io, "");
 
     let mut buy_price = product.buy_price;
     let mut buy_price_changed = false;
@@ -782,7 +771,7 @@ fn change_product_properties(
             TimeoutResult::RESULT(s) => s,
         };
         if input_line.len() == 0 {
-            printline(terminal_io, "Nothing changed.");
+            utils::printline(terminal_io, "Nothing changed.");
             break;
         } else if Regex::new("^[0-9]+\\.[0-9][0-9]$")
             .expect("")
@@ -792,10 +781,10 @@ fn change_product_properties(
             buy_price_changed = true;
             break;
         } else {
-            print_error_line(terminal_io, "Invalid price entered, please retry!\n");
+            utils::print_error_line(terminal_io, "Invalid price entered, please retry!\n");
         }
     }
-    printline(terminal_io, "");
+    utils::printline(terminal_io, "");
 
     let mut sell_price = product.sell_price;
     loop {
@@ -823,9 +812,9 @@ fn change_product_properties(
         };
         if input_line.len() == 0 {
             if buy_price_changed {
-                printline(terminal_io, "Using the suggested price.");
+                utils::printline(terminal_io, "Using the suggested price.");
             } else {
-                printline(terminal_io, "Nothing changed.");
+                utils::printline(terminal_io, "Nothing changed.");
             }
             break;
         } else if Regex::new("^[0-9]+\\.[0-9][0-9]$")
@@ -835,10 +824,10 @@ fn change_product_properties(
             sell_price = input_line.replace(".", "").parse().unwrap();
             break;
         } else {
-            print_error_line(terminal_io, "Invalid price entered, please retry!\n");
+            utils::print_error_line(terminal_io, "Invalid price entered, please retry!\n");
         }
     }
-    printline(terminal_io, "");
+    utils::printline(terminal_io, "");
     let mut stock = product.stock;
     loop {
         utils::printline(terminal_io, "Please enter item stock. Format: (+|-)?[0-9]+");
@@ -849,7 +838,7 @@ fn change_product_properties(
             TimeoutResult::RESULT(s) => s,
         };
         if input_line.len() == 0 {
-            printline(terminal_io, "Nothing changed.");
+            utils::printline(terminal_io, "Nothing changed.");
             break;
         } else if Regex::new("^(\\+|-)?[0-9]+")
             .expect("")
@@ -862,10 +851,10 @@ fn change_product_properties(
             }
             break;
         } else {
-            print_error_line(terminal_io, "Invalid stock entered, please retry!\n");
+            utils::print_error_line(terminal_io, "Invalid stock entered, please retry!\n");
         }
     }
-    printline(terminal_io, "");
+    utils::printline(terminal_io, "");
 
     let mut category = product.category;
     loop {
@@ -887,7 +876,7 @@ fn change_product_properties(
             TimeoutResult::RESULT(s) => s,
         };
         if input_line.len() == 0 {
-            printline(terminal_io, "Nothing changed.");
+            utils::printline(terminal_io, "Nothing changed.");
             break;
         } else if Regex::new("^[0-9]+").expect("").is_match(&input_line) {
             let chosen: i32 = input_line.parse().unwrap();
@@ -899,13 +888,16 @@ fn change_product_properties(
                     };
                 }
                 None => {
-                    print_error_line(terminal_io, "Invalid category id entered, please retry!\n");
+                    utils::print_error_line(
+                        terminal_io,
+                        "Invalid category id entered, please retry!\n",
+                    );
                     continue;
                 }
             }
             break;
         } else {
-            print_error_line(terminal_io, "Invalid category entered, please retry!\n");
+            utils::print_error_line(terminal_io, "Invalid category entered, please retry!\n");
         }
     }
     rv_api::update_product(
@@ -927,7 +919,7 @@ fn change_user_password_admin(
     terminal_io: &mut TerminalIO,
     credentials: &rv_api::AuthenticationResponse,
 ) -> TimeoutResult<()> {
-    print_title(terminal_io, "Change password (admin)");
+    utils::print_title(terminal_io, "Change password (admin)");
     execute!(terminal_io.writer, Print("Enter username: ")).unwrap();
     let username;
     match utils::readline(terminal_io, timeout) {
@@ -937,7 +929,7 @@ fn change_user_password_admin(
 
     let user = match rv_api::get_user_info_by_username(credentials, &username).unwrap() {
         ApiResultValue::Fail(msg) => {
-            print_error_line(terminal_io, &msg);
+            utils::print_error_line(terminal_io, &msg);
             utils::printline(terminal_io, "");
             return TimeoutResult::RESULT(());
         }
@@ -988,7 +980,7 @@ fn generate_temp_password_admin(
     terminal_io: &mut TerminalIO,
     credentials: &rv_api::AuthenticationResponse,
 ) -> TimeoutResult<()> {
-    print_title(terminal_io, "Generate temporary password for user");
+    utils::print_title(terminal_io, "Generate temporary password for user");
     execute!(terminal_io.writer, Print("Enter username: ")).unwrap();
     let username;
     match utils::readline(terminal_io, timeout) {
@@ -998,7 +990,7 @@ fn generate_temp_password_admin(
 
     let user = match rv_api::get_user_info_by_username(credentials, &username).unwrap() {
         ApiResultValue::Fail(msg) => {
-            print_error_line(terminal_io, &msg);
+            utils::print_error_line(terminal_io, &msg);
             utils::printline(terminal_io, "");
             return TimeoutResult::RESULT(());
         }
@@ -1028,7 +1020,7 @@ fn search_for_user(
     terminal_io: &mut TerminalIO,
     credentials: &rv_api::AuthenticationResponse,
 ) -> TimeoutResult<()> {
-    print_title(
+    utils::print_title(
         terminal_io,
         "Search for user whit email or user's real name",
     );
@@ -1049,7 +1041,7 @@ fn search_for_user(
     } else if input.split("@").count() == 2 {
         let user = match rv_api::get_user_info_by_email(credentials, &input).unwrap() {
             ApiResultValue::Fail(msg) => {
-                print_error_line(terminal_io, &msg);
+                utils::print_error_line(terminal_io, &msg);
                 utils::printline(terminal_io, "");
                 return TimeoutResult::RESULT(());
             }
@@ -1059,7 +1051,7 @@ fn search_for_user(
     } else {
         let user = match rv_api::get_user_info_by_full_name(credentials, &input).unwrap() {
             ApiResultValue::Fail(msg) => {
-                print_error_line(terminal_io, &msg);
+                utils::print_error_line(terminal_io, &msg);
                 utils::printline(terminal_io, "");
                 return TimeoutResult::RESULT(());
             }
@@ -1101,7 +1093,7 @@ fn process_barcode_admin(
             TimeoutResult::TIMEOUT => return TimeoutResult::TIMEOUT,
         }
     }
-    print_error_line(
+    utils::print_error_line(
         terminal_io,
         &format!("No box or product found with barcode {barcode}"),
     );
@@ -1109,186 +1101,39 @@ fn process_barcode_admin(
     return TimeoutResult::RESULT(());
 }
 
-fn print_management_loop_instructions(terminal_io: &mut TerminalIO) {
-    queue!(
-        terminal_io.writer,
-        cursor::MoveTo(0, terminal::size()?.1),
-        Print("=== management mode ===\r\n"),
-        PrintStyledContent("<barcode>".dark_green().bold()),
-        Print(" - IF FOUND update price and count ELSE add as a new item/box\r\n"),
-        PrintStyledContent("F".dark_green().bold()),
-        Print(" - list matching products\r\n"),
-        PrintStyledContent("I".dark_green().bold()),
-        Print(" - update all item/box properties\r\n"),
-        PrintStyledContent("S".dark_green().bold()),
-        Print(" - search for an username\r\n"),
-        PrintStyledContent("P".dark_green().bold()),
-        Print(" - change password of an user\r\n"),
-        PrintStyledContent("E".dark_green().bold()),
-        Print(" - generate temppasword and send it to user\r\n"),
-        PrintStyledContent("C".dark_green().bold()),
-        Print(" - clear terminal\r\n"),
-        PrintStyledContent("<enter>".dark_green().bold()),
-        Print(" - exit management mode\r\n"),
-    )
-    .unwrap();
-}
-
-fn print_management_loop_banner(terminal_io: &mut TerminalIO, logo: bool) {
-    if logo {
-        clear_terminal(terminal_io);
-    }
-
-    print_management_loop_instructions(terminal_io);
-
-    if logo {
-        utils::print_rv_logo(terminal_io);
-    }
-    printline(terminal_io, "");
-}
-
 pub fn management_mode_loop(
     terminal_io: &mut TerminalIO,
     credentials: &rv_api::AuthenticationResponse,
 ) -> TimeoutResult<()> {
-    let mut logo: bool = true;
-    'main: loop {
-        print_management_loop_banner(terminal_io, logo);
-        logo = false;
-        let user_info = rv_api::get_user_info(&credentials).unwrap();
-        execute!(
-            terminal_io.writer,
-            Print(&format!(
-                "Dear {}, your saldo is {} > ",
-                user_info.username,
-                utils::format_money(&user_info.money_balance)
-            ))
+    Menu::new(terminal_io, credentials, "management mode")
+        .timeout(INPUT_TIMEOUT_LONG)
+        .add_barcode_action(
+            "IF FOUND update price and count ELSE add as a new item/box",
+            process_barcode_admin,
         )
-        .unwrap();
+        .add_legacy_menu_action("I", "update all item/box properties", search_products)
+        .add_legacy_menu_action("S", "search for an username", change_item_properties)
+        .add_menu_action_with_long_timeout("S", "search for an username", search_for_user)
+        .add_menu_action_with_long_timeout(
+            "P",
+            "change password of an user",
+            change_user_password_admin,
+        )
+        .add_menu_action_with_long_timeout(
+            "E",
+            "generate temppasword and send it to user",
+            generate_temp_password_admin,
+        )
+        .add_menu_action("C", "clear terminal", |_, _| Flow::Clear)
+        .input_line(|c| {
+            let user = rv_api::get_user_info(c).unwrap();
+            format!(
+                "Dear {}, your saldo is {} > ",
+                user.username,
+                utils::format_money(&user.money_balance)
+            )
+        })
+        .run();
 
-        let mut command = String::new();
-        loop {
-            match terminal_io.recv.recv_timeout(INPUT_TIMEOUT_LONG) {
-                Err(RecvTimeoutError::Timeout) => return TimeoutResult::TIMEOUT,
-                Ok(InputEvent::Terminal(Event::Key(ev))) => match ev.code {
-                    KeyCode::Char(c) => match c.to_ascii_lowercase() {
-                        'f' => {
-                            printline(terminal_io, "\n");
-                            match search_products(terminal_io, credentials) {
-                                TimeoutResult::TIMEOUT => break 'main,
-                                _ => (),
-                            }
-                            printline(terminal_io, "\n");
-                            break;
-                        }
-                        'i' => {
-                            printline(terminal_io, "\n");
-                            match change_item_properties(terminal_io, &credentials) {
-                                TimeoutResult::TIMEOUT => return TimeoutResult::TIMEOUT,
-                                TimeoutResult::RESULT(_) => (),
-                            }
-                            printline(terminal_io, "");
-                            break;
-                        }
-                        's' => {
-                            printline(terminal_io, "\n");
-                            match search_for_user(INPUT_TIMEOUT_LONG, terminal_io, &credentials) {
-                                TimeoutResult::TIMEOUT => return TimeoutResult::TIMEOUT,
-                                TimeoutResult::RESULT(_) => (),
-                            }
-                            printline(terminal_io, "");
-                            break;
-                        }
-                        'p' => {
-                            printline(terminal_io, "\n");
-                            match change_user_password_admin(
-                                INPUT_TIMEOUT_LONG,
-                                terminal_io,
-                                &credentials,
-                            ) {
-                                TimeoutResult::TIMEOUT => return TimeoutResult::TIMEOUT,
-                                TimeoutResult::RESULT(_) => (),
-                            }
-                            printline(terminal_io, "");
-                            break;
-                        }
-                        'e' => {
-                            printline(terminal_io, "\n");
-                            match generate_temp_password_admin(
-                                INPUT_TIMEOUT_LONG,
-                                terminal_io,
-                                &credentials,
-                            ) {
-                                TimeoutResult::TIMEOUT => return TimeoutResult::TIMEOUT,
-                                TimeoutResult::RESULT(_) => (),
-                            }
-                            printline(terminal_io, "");
-                            break;
-                        }
-                        'c' => {
-                            logo = true;
-                            break;
-                        }
-                        '0'..='9' => {
-                            terminal_io.writer.execute(Print(c)).unwrap();
-                            command.push(c);
-                        }
-                        _ => {}
-                    },
-                    KeyCode::Backspace => {
-                        if !command.is_empty() {
-                            execute!(
-                                terminal_io.writer,
-                                cursor::MoveLeft(1),
-                                Print(" "),
-                                cursor::MoveLeft(1)
-                            )
-                            .unwrap();
-                            command.pop();
-                        }
-                    }
-                    KeyCode::Enter => {
-                        command = command.trim().to_string();
-                        utils::printline(terminal_io, "\r\n");
-                        if command.is_empty() {
-                            clear_terminal(terminal_io);
-                            break 'main;
-                        } else if Regex::new("^[0-9]+$").expect("").is_match(&command) {
-                            match process_barcode_admin(&command, terminal_io, credentials) {
-                                TimeoutResult::RESULT(_) => (),
-                                TimeoutResult::TIMEOUT => return TimeoutResult::TIMEOUT,
-                            }
-                            break;
-                        } else {
-                            utils::print_error_line(
-                                terminal_io,
-                                &format!("unknown command: {}\r\n", &command),
-                            );
-                            break;
-                        }
-                    }
-                    KeyCode::F(5) => {
-                        break;
-                    }
-                    _ => (),
-                },
-                Ok(InputEvent::Barcode(barcode)) => {
-                    let trimmed_barcode = barcode.trim();
-                    if Regex::new("^[0-9]+$").expect("").is_match(trimmed_barcode) {
-                        match process_barcode_admin(trimmed_barcode, terminal_io, credentials) {
-                            TimeoutResult::RESULT(_) => (),
-                            TimeoutResult::TIMEOUT => return TimeoutResult::TIMEOUT,
-                        }
-                    }
-                    break;
-                }
-                Ok(InputEvent::Rfid(_)) => {
-                    // Logout
-                    return TimeoutResult::RESULT(());
-                }
-                _ => (),
-            }
-        }
-    }
     TimeoutResult::RESULT(())
 }
