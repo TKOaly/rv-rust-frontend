@@ -1,4 +1,4 @@
-use std::sync::mpsc::RecvTimeoutError;
+use std::{sync::mpsc::RecvTimeoutError, time::Duration};
 
 use crossterm::{
     cursor,
@@ -11,7 +11,7 @@ use crossterm::{
 use crate::{
     input::InputEvent,
     utils::{self, TimeoutResult},
-    TerminalIO, INPUT_TIMEOUT_LONG,
+    TerminalIO, INPUT_TIMEOUT_LONG, INPUT_TIMEOUT_SHORT,
 };
 
 pub enum Flow {
@@ -21,8 +21,8 @@ pub enum Flow {
     Timeout,
 }
 
-type Action<C> = fn(&mut TerminalIO, &C) -> Flow;
-type BarcodeAction<C> = fn(&str, &mut TerminalIO, &C) -> Flow;
+type Action<C> = Box<dyn Fn(&mut TerminalIO, &C) -> Flow>;
+type BarcodeAction<C> = Box<dyn Fn(&str, &mut TerminalIO, &C) -> Flow>;
 
 struct MenuItem<C> {
     key: String,
@@ -36,7 +36,7 @@ pub struct Menu<'a, C> {
     title: String,
     items: Vec<MenuItem<C>>,
     input_line: fn(&C) -> String,
-    barcode_action: Option<(String, BarcodeAction<C>)>,
+    barcode_action: Option<BarcodeAction<C>>,
 }
 
 impl<'a, C> Menu<'a, C> {
@@ -51,21 +51,72 @@ impl<'a, C> Menu<'a, C> {
         }
     }
 
-    pub fn add_menu_action(
+    pub fn add_menu_action<R: Into<Flow> + 'static>(
         self,
         key: impl Into<String>,
         description: impl Into<String>,
-        action: Action<C>,
-    ) -> Self {
-        self.push(key, description, Some(action))
+        action: impl Fn(&mut TerminalIO, &C) -> R + 'static,
+    ) -> Self
+    where
+        C: 'static,
+    {
+        self.push(
+            key,
+            description,
+            Some(Box::new(move |io, c| action(io, c).into())),
+        )
     }
 
-    pub fn add_barcode_action(
+    pub fn add_menu_action_with_long_timeout<R: Into<Flow> + 'static>(
+        self,
+        key: impl Into<String>,
+        description: impl Into<String>,
+        action: fn(Duration, &mut TerminalIO, &C) -> R,
+    ) -> Self
+    where
+        C: 'static,
+    {
+        self.push(
+            key,
+            description,
+            Some(Box::new(move |io, c| {
+                action(INPUT_TIMEOUT_LONG, io, c).into()
+            })),
+        )
+    }
+
+    pub fn add_menu_action_with_short_timeout<R: Into<Flow> + 'static>(
+        self,
+        key: impl Into<String>,
+        description: impl Into<String>,
+        action: fn(Duration, &mut TerminalIO, &C) -> R,
+    ) -> Self
+    where
+        C: 'static,
+    {
+        self.push(
+            key,
+            description,
+            Some(Box::new(move |io, c| {
+                action(INPUT_TIMEOUT_SHORT, io, c).into()
+            })),
+        )
+    }
+
+    pub fn add_barcode_action<R: Into<Flow> + 'static>(
         mut self,
         description: impl Into<String>,
-        action: BarcodeAction<C>,
-    ) -> Self {
-        self.barcode_action = Some((description.into(), action));
+        action: impl Fn(&str, &mut TerminalIO, &C) -> R + 'static,
+    ) -> Self
+    where
+        C: 'static,
+    {
+        self.barcode_action = Some(Box::new(move |code, io, c| action(code, io, c).into()));
+        self.push("<barcode>", description, None)
+    }
+
+    pub fn input_line(mut self, input_line: fn(&C) -> String) -> Self {
+        self.input_line = input_line;
         self
     }
 
@@ -99,15 +150,6 @@ impl<'a, C> Menu<'a, C> {
         )
         .unwrap();
 
-        if let Some((description, _)) = &self.barcode_action {
-            queue!(
-                writer,
-                PrintStyledContent("<barcode>".dark_green().bold()),
-                Print(format!(" - {description}\r\n"))
-            )
-            .unwrap();
-        }
-
         for item in &self.items {
             queue!(
                 writer,
@@ -131,15 +173,15 @@ impl<'a, C> Menu<'a, C> {
     }
 
     fn submit(&mut self, code: &str) -> Flow {
-        match self.barcode_action {
-            Some((_, action)) if !code.is_empty() && code.bytes().all(|b| b.is_ascii_digit()) => {
-                action(code, self.terminal_io, self.context)
-            }
-            _ => {
-                utils::print_error_line(self.terminal_io, &format!("unknown command: {code}\r\n"));
-                Flow::InputLine
+        if let Some(action) = &self.barcode_action {
+            if !code.is_empty() && code.bytes().all(|b| b.is_ascii_digit()) {
+                return action(code, self.terminal_io, self.context);
             }
         }
+
+        utils::print_error_line(self.terminal_io, &format!("unknown command: {code}\r\n"));
+
+        Flow::InputLine
     }
 
     fn read(&mut self) -> Flow {
@@ -158,13 +200,14 @@ impl<'a, C> Menu<'a, C> {
                     }
 
                     KeyCode::Char(c) => {
-                        let action = self
+                        let pressed = c.to_string();
+
+                        if let Some(action) = self
                             .items
                             .iter()
-                            .find(|item| item.key.eq_ignore_ascii_case(&c.to_string()))
-                            .and_then(|item| item.action);
-
-                        if let Some(action) = action {
+                            .find(|item| item.key.eq_ignore_ascii_case(&pressed))
+                            .and_then(|item| item.action.as_ref())
+                        {
                             utils::printline(self.terminal_io, "\n");
                             return action(self.terminal_io, self.context);
                         }
