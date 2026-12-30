@@ -1,13 +1,10 @@
-use crate::input;
-use crate::menu::Menu;
-use crate::rv_api;
-use crate::utils;
-use crate::utils::print_title;
-use crate::utils::printline;
-use crate::utils::TimeoutResult;
-use crate::TerminalIO;
-use crate::INPUT_TIMEOUT_SHORT;
-
+use crate::{
+    input::InputEvent,
+    menu::Menu,
+    rv_api,
+    utils::{self, TimeoutResult},
+    TerminalIO, INPUT_TIMEOUT_SHORT,
+};
 use crossterm::{
     event::{Event, KeyCode},
     execute, queue,
@@ -21,7 +18,7 @@ fn change_username(
     terminal_io: &mut TerminalIO,
     credentials: &rv_api::AuthenticationResponse,
 ) -> TimeoutResult<()> {
-    print_title(terminal_io, "Change your username: ");
+    utils::print_title(terminal_io, "Change your username: ");
     execute!(terminal_io.writer, Print("New username: ")).unwrap();
     let username = match utils::readline(terminal_io, timeout) {
         TimeoutResult::TIMEOUT => {
@@ -47,7 +44,7 @@ fn change_real_name(
     terminal_io: &mut TerminalIO,
     credentials: &rv_api::AuthenticationResponse,
 ) -> TimeoutResult<()> {
-    print_title(terminal_io, "Change your FULL name: ");
+    utils::print_title(terminal_io, "Change your FULL name: ");
     execute!(terminal_io.writer, Print("Your FULL name: ")).unwrap();
     let full_name = match utils::readline(terminal_io, timeout) {
         TimeoutResult::TIMEOUT => {
@@ -72,7 +69,7 @@ fn change_user_email(
     terminal_io: &mut TerminalIO,
     credentials: &rv_api::AuthenticationResponse,
 ) -> TimeoutResult<()> {
-    print_title(terminal_io, "Change Email");
+    utils::print_title(terminal_io, "Change Email");
 
     execute!(terminal_io.writer, Print("Enter new email: ")).unwrap();
     let email1;
@@ -121,34 +118,34 @@ fn change_privacy(
     credentials: &rv_api::AuthenticationResponse,
 ) -> TimeoutResult<()> {
     utils::print_title(terminal_io, "Privacy Settings");
-    printline(terminal_io, "Change the account's privacy level");
-    printline(terminal_io, "0 = No restrictions");
-    printline(
+    utils::printline(terminal_io, "Change the account's privacy level");
+    utils::printline(terminal_io, "0 = No restrictions");
+    utils::printline(
         terminal_io,
         "1 = Hide username from public (for example, leaderboards)",
     );
-    printline(
+    utils::printline(
         terminal_io,
         "2 = Hide all data from public (for example, list of recent purchases)",
     );
-    printline(terminal_io, "<Enter> do not change");
+    utils::printline(terminal_io, "<Enter> do not change");
     loop {
         match terminal_io.recv.recv_timeout(timeout) {
-            Ok(input::InputEvent::Terminal(Event::Key(ev))) => match ev.code {
+            Ok(InputEvent::Terminal(Event::Key(ev))) => match ev.code {
                 KeyCode::Char(c) => match c {
                     '0' => {
                         rv_api::change_privacy_level(credentials, 0).unwrap();
-                        printline(terminal_io, "Changed privacy level to 0");
+                        utils::printline(terminal_io, "Changed privacy level to 0");
                         return TimeoutResult::RESULT(());
                     }
                     '1' => {
                         rv_api::change_privacy_level(credentials, 1).unwrap();
-                        printline(terminal_io, "Changed privacy level to 1");
+                        utils::printline(terminal_io, "Changed privacy level to 1");
                         return TimeoutResult::RESULT(());
                     }
                     '2' => {
                         rv_api::change_privacy_level(credentials, 2).unwrap();
-                        printline(terminal_io, "Changed privacy level to 2");
+                        utils::printline(terminal_io, "Changed privacy level to 2");
                         return TimeoutResult::RESULT(());
                     }
                     _ => (),
@@ -167,7 +164,7 @@ fn change_user_password_user(
     terminal_io: &mut TerminalIO,
     credentials: &rv_api::AuthenticationResponse,
 ) -> TimeoutResult<()> {
-    print_title(terminal_io, "Change password");
+    utils::print_title(terminal_io, "Change password");
 
     execute!(terminal_io.writer, Print("Enter new password: ")).unwrap();
     let password1;
@@ -212,7 +209,7 @@ fn change_user_rfid(
     terminal_io: &mut TerminalIO,
     credentials: &rv_api::AuthenticationResponse,
 ) -> TimeoutResult<()> {
-    print_title(terminal_io, "Set login RFID");
+    utils::print_title(terminal_io, "Set login RFID");
     utils::printline(
         terminal_io,
         "Scan RFID to use for logging in. ENTER to cancel.",
@@ -220,14 +217,14 @@ fn change_user_rfid(
     loop {
         match terminal_io.recv.recv_timeout(INPUT_TIMEOUT_SHORT) {
             Err(RecvTimeoutError::Timeout) => return TimeoutResult::TIMEOUT,
-            Ok(input::InputEvent::Terminal(Event::Key(ev))) => match ev.code {
+            Ok(InputEvent::Terminal(Event::Key(ev))) => match ev.code {
                 KeyCode::Enter => {
                     utils::printline(terminal_io, "RFID change cancelled");
                     return TimeoutResult::RESULT(());
                 }
                 _ => (),
             },
-            Ok(input::InputEvent::Rfid(rfid)) => {
+            Ok(InputEvent::Rfid(rfid)) => {
                 rv_api::change_rfid(credentials, &rfid).unwrap();
                 utils::printline(terminal_io, "RFID changed successfully");
                 return TimeoutResult::RESULT(());

@@ -1,5 +1,8 @@
-use std::{sync::mpsc::RecvTimeoutError, time::Duration};
-
+use crate::{
+    input::InputEvent,
+    utils::{self, TimeoutResult},
+    TerminalIO, INPUT_TIMEOUT_LONG, INPUT_TIMEOUT_SHORT,
+};
 use crossterm::{
     cursor,
     event::{Event, KeyCode},
@@ -7,12 +10,7 @@ use crossterm::{
     style::{Print, PrintStyledContent, Stylize},
     terminal,
 };
-
-use crate::{
-    input::InputEvent,
-    utils::{self, TimeoutResult},
-    TerminalIO, INPUT_TIMEOUT_LONG, INPUT_TIMEOUT_SHORT,
-};
+use std::{sync::mpsc::RecvTimeoutError, time::Duration};
 
 pub enum Flow {
     InputLine,
@@ -173,7 +171,7 @@ impl<'a, C> Menu<'a, C> {
         self.timeout = timeout;
         self
     }
-    
+
     pub fn timeout_message(mut self, message: impl Into<String>) -> Self {
         self.timeout_message = Some(message.into());
         self

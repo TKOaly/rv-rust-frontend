@@ -8,7 +8,6 @@ use crossterm::{
     cursor, execute,
     terminal::{enable_raw_mode, EnterAlternateScreen},
 };
-
 use std::{
     io::{self, stdout, Result, Stdout, Write},
     sync::{mpsc::Receiver, LazyLock},

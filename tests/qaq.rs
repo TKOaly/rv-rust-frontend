@@ -3,19 +3,19 @@ use regex::Regex;
 use rvterminal::{self, main_loop, TerminalIO, TerminalWriter};
 use std::sync::mpsc::Sender;
 
-fn send_string_to_channel(str: &str, sender: &Sender<rvterminal::input::InputEvent>) {
+fn send_string_to_channel(str: &str, sender: &Sender<rvterminal::InputEvent>) {
     for c in str.chars() {
         sender
-            .send(rvterminal::input::InputEvent::Terminal(event::Event::Key(
+            .send(rvterminal::InputEvent::Terminal(event::Event::Key(
                 event::KeyEvent::new(event::KeyCode::Char(c), event::KeyModifiers::NONE),
             )))
             .unwrap();
     }
 }
 
-fn send_enter_to_channel(sender: &Sender<rvterminal::input::InputEvent>) {
+fn send_enter_to_channel(sender: &Sender<rvterminal::InputEvent>) {
     sender
-        .send(rvterminal::input::InputEvent::Terminal(event::Event::Key(
+        .send(rvterminal::InputEvent::Terminal(event::Event::Key(
             event::KeyEvent::new(event::KeyCode::Enter, event::KeyModifiers::NONE),
         )))
         .unwrap();
@@ -23,7 +23,7 @@ fn send_enter_to_channel(sender: &Sender<rvterminal::input::InputEvent>) {
 
 #[test]
 fn can_quit_main_loop() {
-    let (sender, receiver) = std::sync::mpsc::channel::<rvterminal::input::InputEvent>();
+    let (sender, receiver) = std::sync::mpsc::channel::<rvterminal::InputEvent>();
     let mut terminal_io = TerminalIO {
         recv: receiver,
         writer: TerminalWriter::new(true),
@@ -36,7 +36,7 @@ fn can_quit_main_loop() {
 
 #[test]
 fn login_test() {
-    let (sender, receiver) = std::sync::mpsc::channel::<rvterminal::input::InputEvent>();
+    let (sender, receiver) = std::sync::mpsc::channel::<rvterminal::InputEvent>();
     let mut terminal_io = TerminalIO {
         recv: receiver,
         writer: TerminalWriter::new(true),

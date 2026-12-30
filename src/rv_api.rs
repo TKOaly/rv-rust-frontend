@@ -18,6 +18,7 @@ pub struct AuthenticationResponse {
 
 #[derive(Deserialize)]
 #[serde(rename = "camelCase")]
+
 pub struct PurchaseHistoryEvent {
     pub purchase_id: i64,
     pub time: String,
